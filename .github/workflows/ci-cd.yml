@@ -77,6 +77,8 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
+          CLOUD_SQL_INSTANCE="${CLOUD_SQL_INSTANCE//$'\r'/}"
+          CLOUD_SQL_INSTANCE="${CLOUD_SQL_INSTANCE//$'\n'/}"
           gcloud run deploy career-tracker \
             --project "$PROJECT_ID" \
             --image "$IMAGE" \
