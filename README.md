@@ -83,6 +83,27 @@ The starter production image builds the React app and serves it, together with t
 
 This is an initial deployment path, not a claim of production hardening. Review access controls, backups, monitoring, and abuse protection before using it with real users.
 
+### Continuous integration and deployment
+
+The GitHub Actions workflow at `.github/workflows/ci-cd.yml` runs the backend test suite and builds the frontend on every push and pull request targeting `main`. After those checks pass on a push to `main`, it builds the production image from the root `Dockerfile`, pushes it to Artifact Registry, and deploys the combined app to Cloud Run.
+
+To enable deployment, configure Google Cloud Workload Identity Federation for this GitHub repository and grant its deployment service account:
+
+- Artifact Registry Writer on the `career-tracker` repository.
+- Cloud Run Admin and Service Account User permissions for deploying the `career-tracker` service.
+
+Restrict the Workload Identity provider condition to this repository (`MarkoT385/ApplicationTrackerApp`) and the `main` branch. In the repository's **Settings → Secrets and variables → Actions → Variables**, add:
+
+| Variable | Value |
+| --- | --- |
+| `GCP_PROJECT_ID` | Google Cloud project ID |
+| `GCP_REGION` | Cloud Run and Artifact Registry region |
+| `GCP_WIF_PROVIDER` | Full Workload Identity Provider resource name |
+| `GCP_SERVICE_ACCOUNT` | Deployment service account email |
+| `GCP_CLOUD_SQL_INSTANCE` | Cloud SQL connection name (`PROJECT_ID:REGION:INSTANCE_NAME`) |
+
+Before the first deployment, create the `career-tracker` Artifact Registry repository, the Cloud SQL database and instance, and Secret Manager secrets named `db-password` and `jwt-secret`. Grant the Cloud Run runtime service account Cloud SQL Client and Secret Manager Secret Accessor permissions for those secrets. The workflow deploys with the `application_tracker` database and `tracker` database user; keep those values in sync with your Cloud SQL setup. The first successful workflow run creates or updates the public `career-tracker` Cloud Run service. Do not add credentials or secret values to GitHub variables or the repository.
+
 ### Deploy the backend and frontend as separate services
 
 The Cloud Build configs `cloudbuild-backend.yaml` and `cloudbuild-frontend.yaml` deploy the existing backend and frontend Dockerfiles as separate Cloud Run services. The frontend image runs the Vite server and proxies `/api` requests to the backend; this is a demo deployment setup, while the combined root Dockerfile above is the recommended production image.
