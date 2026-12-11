@@ -139,9 +139,95 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     deadline: application?.deadline ?? '',
     notes: application?.notes ?? '',
     skills: application?.skills?.join(', ') ?? '',
+    jobDescription: application?.jobDescription ?? '',
   });
   const [error, setError] = useState('');
+  const [extractionError, setExtractionError] = useState('');
+  const [extracting, setExtracting] = useState(false);
+  const [interviewTips, setInterviewTips] = useState([]);
+  const [tipsError, setTipsError] = useState('');
+  const [tipsLoading, setTipsLoading] = useState(false);
+  const [tipsSaving, setTipsSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  async function handleExtractSkills() {
+    setExtractionError('');
+    if (!form.jobDescription.trim()) {
+      setExtractionError('Paste a job description to extract skills.');
+      return;
+    }
+
+    async function handleGetInterviewTips() {
+      setTipsError('');
+      setTipsLoading(true);
+      try {
+        const { questions } = await apiRequest('/api/ai/interview-tips', {
+          method: 'POST',
+          body: JSON.stringify({
+            roleTitle: form.roleTitle,
+            skills: parseSkillInput(form.skills),
+            jobDescription: form.jobDescription,
+          }),
+        });
+        setInterviewTips(questions);
+      } catch (requestError) {
+        setTipsError(requestError.message);
+      } finally {
+        setTipsLoading(false);
+      }
+    }
+
+    async function handleCopyInterviewTips() {
+      setTipsError('');
+      try {
+        await navigator.clipboard.writeText(interviewTips.map((question, index) => `${index + 1}. ${question}`).join('\n'));
+      } catch {
+        setTipsError('Copy failed. Select the questions and copy them manually.');
+      }
+    }
+
+    async function handleSaveInterviewTipsToNotes() {
+      setTipsError('');
+      const questionText = `Interview questions:\n${interviewTips.map((question) => `• ${question}`).join('\n')}`;
+      const notes = form.notes.trim()
+        ? `${form.notes.trim()}\n\n${questionText}`
+        : questionText;
+      if (notes.length > 10000) {
+        setTipsError('The questions do not fit in the notes field.');
+        return;
+      }
+      setTipsSaving(true);
+      try {
+        const applicationDetails = { ...form, notes };
+        delete applicationDetails.skills;
+        const { application: savedApplication } = await apiRequest(`/api/applications/${application.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...applicationDetails,
+            skills: parseSkillInput(form.skills),
+          }),
+        });
+        onSaved(savedApplication);
+      } catch (requestError) {
+        setTipsError(requestError.message);
+      } finally {
+        setTipsSaving(false);
+      }
+    }
+
+    setExtracting(true);
+    try {
+      const { skills } = await apiRequest('/api/ai/extract-skills', {
+        method: 'POST',
+        body: JSON.stringify({ jobDescription: form.jobDescription }),
+      });
+      setForm((current) => ({ ...current, skills: skills.join(', ') }));
+    } catch (requestError) {
+      setExtractionError(requestError.message);
+    } finally {
+      setExtracting(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -248,6 +334,54 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
               />
               <p className="field-help">Separate skills with commas.</p>
             </div>
+            <div className="field-group field-full-width ai-extraction">
+              <label htmlFor="job-description">Job description</label>
+              <textarea
+                id="job-description"
+                maxLength={20000}
+                name="jobDescription"
+                onChange={updateField}
+                placeholder="Paste the raw job description here…"
+                rows={7}
+                value={form.jobDescription}
+              />
+              <button
+                className="secondary-button extract-skills-button"
+                disabled={extracting || submitting}
+                onClick={handleExtractSkills}
+                type="button"
+              >
+                {extracting ? 'Extracting skills…' : 'Extract Skills with AI'}
+              </button>
+              {extractionError && <p className="form-error" role="alert">{extractionError}</p>}
+            </div>
+            {application && (
+              <div className="field-group field-full-width interview-tips">
+                <span className="field-label">Interview preparation</span>
+                <button
+                  className="secondary-button extract-skills-button"
+                  disabled={tipsLoading || submitting}
+                  onClick={handleGetInterviewTips}
+                  type="button"
+                >
+                  {tipsLoading ? 'Generating tips…' : 'Get Interview Tips'}
+                </button>
+                {tipsError && <p className="form-error" role="alert">{tipsError}</p>}
+                {interviewTips.length > 0 && (
+                  <div className="interview-tips-result">
+                    <ol>
+                      {interviewTips.map((question) => <li key={question}>{question}</li>)}
+                    </ol>
+                    <div className="interview-tips-actions">
+                      <button className="text-button" onClick={handleCopyInterviewTips} type="button">Copy questions</button>
+                      <button className="text-button" disabled={tipsSaving} onClick={handleSaveInterviewTipsToNotes} type="button">
+                        {tipsSaving ? 'Saving…' : 'Save to notes'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="application-form-actions">

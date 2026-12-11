@@ -3,6 +3,7 @@ import { Router } from 'express';
 const MAX_COMPANY_LENGTH = 150;
 const MAX_ROLE_LENGTH = 150;
 const MAX_NOTES_LENGTH = 10000;
+const MAX_JOB_DESCRIPTION_LENGTH = 20000;
 const MAX_SKILL_LENGTH = 50;
 const MAX_SKILLS = 20;
 const ID_PATTERN = /^[1-9]\d*$/;
@@ -47,6 +48,13 @@ function validateApplication(body) {
     return { error: `Notes must be ${MAX_NOTES_LENGTH} characters or fewer.` };
   }
 
+  const jobDescription = typeof body.jobDescription === 'string'
+    ? body.jobDescription.trim()
+    : '';
+  if (jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH) {
+    return { error: `Job description must be ${MAX_JOB_DESCRIPTION_LENGTH.toLocaleString()} characters or fewer.` };
+  }
+
   const stageId = body.stageId === '' || body.stageId == null ? null : body.stageId;
   if (stageId !== null && (typeof stageId !== 'number' && typeof stageId !== 'string' || !ID_PATTERN.test(String(stageId)))) {
     return { error: 'Select a valid stage.' };
@@ -83,6 +91,7 @@ function validateApplication(body) {
       jobLink: jobLink || null,
       deadline,
       notes: notes || null,
+      jobDescription: jobDescription || null,
       stageId,
       skills,
     },
@@ -97,7 +106,8 @@ const APPLICATION_SELECT = `
   SELECT applications.id, applications.company_name AS companyName,
     applications.role_title AS roleTitle, applications.job_link AS jobLink,
     DATE_FORMAT(applications.deadline, '%Y-%m-%d') AS deadline,
-    applications.notes, applications.stage_id AS stageId, stages.name AS stageName,
+    applications.notes, applications.job_description AS jobDescription,
+    applications.stage_id AS stageId, stages.name AS stageName,
     COALESCE((
       SELECT JSON_ARRAYAGG(application_skills.skill_name)
       FROM application_skills
@@ -236,10 +246,10 @@ export function createApplicationsRouter({ pool }) {
         return res.status(400).json({ error: 'Select one of your stages.' });
       }
       const [result] = await pool.execute(
-        `INSERT INTO applications (user_id, stage_id, company_name, role_title, job_link, deadline, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO applications (user_id, stage_id, company_name, role_title, job_link, deadline, notes, job_description)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [req.userId, application.stageId, application.companyName, application.roleTitle,
-          application.jobLink, application.deadline, application.notes],
+          application.jobLink, application.deadline, application.notes, application.jobDescription],
       );
       const [rows] = await pool.execute(
         `${APPLICATION_SELECT} WHERE applications.id = ? AND applications.user_id = ? LIMIT 1`,
@@ -267,10 +277,10 @@ export function createApplicationsRouter({ pool }) {
       }
       const [result] = await pool.execute(
         `UPDATE applications
-         SET stage_id = ?, company_name = ?, role_title = ?, job_link = ?, deadline = ?, notes = ?
+         SET stage_id = ?, company_name = ?, role_title = ?, job_link = ?, deadline = ?, notes = ?, job_description = ?
          WHERE id = ? AND user_id = ?`,
         [application.stageId, application.companyName, application.roleTitle, application.jobLink,
-          application.deadline, application.notes, id, req.userId],
+          application.deadline, application.notes, application.jobDescription, id, req.userId],
       );
       if (result.affectedRows === 0) {
         const [existing] = await pool.execute(

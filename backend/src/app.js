@@ -3,17 +3,19 @@ import express from 'express';
 import { createAuthRouter, requireAuth } from './auth.js';
 import { createApplicationsRouter } from './applications.js';
 import { createStagesRouter } from './stages.js';
+import { createAiRouter } from './ai.js';
 
-export function createApp({ pool, jwtSecret, cookieSecure = false, staticDir }) {
+export function createApp({ pool, jwtSecret, cookieSecure = false, staticDir, extractSkills, generateInterviewQuestions }) {
   const app = express();
 
-  app.use(express.json({ limit: '10kb' }));
+  app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', createAuthRouter({ pool, jwtSecret, cookieSecure }));
 
   app.use('/api/applications', requireAuth(jwtSecret), createApplicationsRouter({ pool }));
   app.use('/api/stages', requireAuth(jwtSecret), createStagesRouter({ pool }));
+  app.use('/api/ai', requireAuth(jwtSecret), createAiRouter({ extractSkills, generateInterviewQuestions }));
 
   if (staticDir) {
     app.use(express.static(staticDir));
