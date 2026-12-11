@@ -1,9 +1,123 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from './api.js';
 
 const MAX_SKILLS = 20;
 const MAX_SKILL_LENGTH = 50;
+
+function Icon({ name, size = 18 }) {
+  const paths = {
+    overview: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+    applications: <><path d="M4 7h16v13H4z" /><path d="M8 7V4h8v3" /><path d="M4 12h16" /></>,
+    skills: <><path d="M12 3l2.2 4.4 4.8.7-3.5 3.4.8 4.8L12 14l-4.3 2.3.8-4.8L5 8.1l4.8-.7z" /></>,
+    goals: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><path d="M12 12l7-7" /></>,
+    insights: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6v.2h-4V21a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 00.3-1.9A1.7 1.7 0 003 14H2.8v-4H3a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 001.9.3A1.7 1.7 0 0010 3V2.8h4V3a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 00-.3 1.9A1.7 1.7 0 0021 10h.2v4H21a1.7 1.7 0 00-1.6 1z" /></>,
+    notifications: <><path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
+  };
+  return (
+    <svg aria-hidden="true" fill="none" height={size} viewBox="0 0 24 24" width={size}>
+      <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">{paths[name]}</g>
+    </svg>
+  );
+}
+
+function AppShell({ children, onLogout, upcomingDeadlineCount = 0, user }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('q') ?? '');
+  const query = searchParams.get('q') ?? '';
+  const titles = {
+    '/dashboard': 'Overview',
+    '/applications': 'Applications',
+    '/skills': 'Skills',
+    '/career-goals': 'Career Goals',
+    '/insights': 'Insights',
+    '/settings': 'Settings',
+  };
+  const title = titles[location.pathname] ?? 'Overview';
+
+  useEffect(() => {
+    setSearchTerm(query);
+  }, [query]);
+
+  function handleSearch(event) {
+    event.preventDefault();
+    const query = searchTerm.trim();
+    navigate(query ? `/applications?q=${encodeURIComponent(query)}` : '/applications');
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <Link className="sidebar-brand" to="/dashboard">
+          <img className="sidebar-logo" src="/ApplicationTrackerApp.jpeg" alt="" />
+          <span>Career Tracker</span>
+        </Link>
+        <nav className="sidebar-nav" aria-label="Primary navigation">
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} end to="/dashboard">
+            <Icon name="overview" />
+            <span>Overview</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/applications">
+            <Icon name="applications" />
+            <span>Applications</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/skills">
+            <Icon name="skills" />
+            <span>Skills</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/career-goals">
+            <Icon name="goals" />
+            <span>Career Goals</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/insights">
+            <Icon name="insights" />
+            <span>Insights</span>
+          </NavLink>
+          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/settings">
+            <Icon name="settings" />
+            <span>Settings</span>
+          </NavLink>
+        </nav>
+        <div className="sidebar-footer">
+          <div className="sidebar-user">
+            <span className="sidebar-avatar" aria-hidden="true">{user.username.charAt(0).toUpperCase()}</span>
+            <span><strong>{user.username}</strong><small>Career workspace</small></span>
+          </div>
+          <button className="sidebar-signout" onClick={onLogout} type="button">Sign out</button>
+        </div>
+      </aside>
+      <div className="app-workspace">
+        <header className="app-topbar">
+          <div><p className="topbar-eyebrow">CAREER WORKSPACE</p><h1>{title}</h1></div>
+          <div className="topbar-actions">
+            <form className="topbar-search" onSubmit={handleSearch}>
+              <label className="visually-hidden" htmlFor="global-application-search">Search applications</label>
+              <input
+                id="global-application-search"
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search applications"
+                type="search"
+                value={searchTerm}
+              />
+            </form>
+            <Link aria-label={`${upcomingDeadlineCount} upcoming deadlines`} className="topbar-notifications" to="/dashboard#upcoming-deadlines">
+              <Icon name="notifications" />
+              {upcomingDeadlineCount > 0 && <span>{upcomingDeadlineCount}</span>}
+            </Link>
+            <Link className="topbar-user" to="/settings">
+              <span className="topbar-avatar" aria-hidden="true">{user.username.charAt(0).toUpperCase()}</span>
+              <span>{user.username}</span>
+            </Link>
+          </div>
+        </header>
+        <main className="app-page">{children}</main>
+      </div>
+    </div>
+  );
+}
 
 function parseSkillInput(value) {
   const seen = new Set();
@@ -394,7 +508,157 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
   );
 }
 
+function PageIntro({ description, eyebrow, title }) {
+  return (
+    <section className="workspace-intro">
+      <p className="eyebrow">{eyebrow}</p>
+      <h2>{title}</h2>
+      <p>{description}</p>
+    </section>
+  );
+}
+
+function SkillsSection({ dashboardSummary }) {
+  return (
+    <section className="skills-section" aria-labelledby="most-requested-skills-title">
+      <div className="skills-section-heading">
+        <div>
+          <p className="eyebrow">SKILLS IN DEMAND</p>
+          <h2 id="most-requested-skills-title">Most Requested Skills</h2>
+          <p>See which skills appear most often across your saved applications.</p>
+        </div>
+      </div>
+      {!dashboardSummary ? (
+        <p className="skills-empty">Loading skill counts…</p>
+      ) : dashboardSummary.mostRequestedSkills.length ? (
+        <ol className="skill-ranking">
+          {dashboardSummary.mostRequestedSkills.map((skill) => (
+            <li key={skill.skillName.toLowerCase()}>
+              <span>{skill.skillName}</span>
+              <strong>{skill.count} {skill.count === 1 ? 'job' : 'jobs'}</strong>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="skills-empty">No skills have been added yet.</p>
+      )}
+    </section>
+  );
+}
+
+function CareerGoalsWorkspace({ applications, dashboardSummary, stages }) {
+  const skillCount = dashboardSummary?.mostRequestedSkills.length ?? 0;
+  const upcomingCount = dashboardSummary?.upcomingDeadlines.length ?? 0;
+  const metrics = [
+    { label: 'Applications tracked', value: applications.length, detail: 'saved opportunities' },
+    { label: 'Upcoming deadlines', value: upcomingCount, detail: 'in the next 7 days' },
+    { label: 'Skills identified', value: skillCount, detail: 'across your applications' },
+    { label: 'Pipeline stages', value: stages.length, detail: 'in your workflow' },
+  ];
+
+  return (
+    <>
+      <PageIntro
+        description="Use your real application activity to review the progress you have made and the areas that need attention."
+        eyebrow="CAREER GOALS"
+        title="Progress snapshot"
+      />
+      <section className="workspace-metrics" aria-label="Career goal progress">
+        {metrics.map((metric) => (
+          <article className="workspace-metric" key={metric.label}>
+            <span>{metric.label}</span>
+            <strong>{metric.value}</strong>
+            <small>{metric.detail}</small>
+          </article>
+        ))}
+      </section>
+      <section className="workspace-panel">
+        <h2>Pipeline progress</h2>
+        <p>Current application distribution across your stages.</p>
+        <div className="workspace-stage-list">
+          {dashboardSummary?.stageCounts.map((stage) => (
+            <div key={stage.stageId}>
+              <span>{stage.stageName}</span>
+              <strong>{stage.count}</strong>
+            </div>
+          ))}
+          {!dashboardSummary?.stageCounts.length && <p className="summary-muted">No stage activity yet.</p>}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function InsightsWorkspace({ dashboardSummary }) {
+  return (
+    <>
+      <PageIntro
+        description="A concise view of your pipeline and the deadlines that need attention."
+        eyebrow="INSIGHTS"
+        title="Application analytics"
+      />
+      <section className="workspace-panel">
+        <h2>Applications by stage</h2>
+        <div className="workspace-stage-list">
+          {dashboardSummary?.stageCounts.map((stage) => (
+            <div key={stage.stageId}>
+              <span>{stage.stageName}</span>
+              <strong>{stage.count}</strong>
+            </div>
+          ))}
+          {!dashboardSummary?.stageCounts.length && <p className="summary-muted">No stage activity yet.</p>}
+        </div>
+      </section>
+      <section className="workspace-panel">
+        <h2>Upcoming deadlines</h2>
+        {dashboardSummary?.upcomingDeadlines.length ? (
+          <ul className="workspace-deadline-list">
+            {dashboardSummary.upcomingDeadlines.map((application) => (
+              <li key={application.id}>
+                <strong>{application.roleTitle}</strong>
+                <span>{application.companyName} · {new Date(`${application.deadline}T00:00:00`).toLocaleDateString()}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="summary-muted">No deadlines in the next 7 days.</p>}
+      </section>
+    </>
+  );
+}
+
+function SettingsWorkspace({ onLogout, user }) {
+  return (
+    <>
+      <PageIntro
+        description="Review your account details and manage this workspace session."
+        eyebrow="SETTINGS"
+        title="Account settings"
+      />
+      <section className="workspace-panel settings-panel">
+        <div className="settings-profile">
+          <span className="settings-avatar" aria-hidden="true">{user.username.charAt(0).toUpperCase()}</span>
+          <div><h2>{user.username}</h2><p>Career Tracker account</p></div>
+        </div>
+        <div className="settings-actions">
+          <div><strong>Session</strong><span>Sign out from this browser session.</span></div>
+          <button className="secondary-button" onClick={onLogout} type="button">Sign out</button>
+        </div>
+      </section>
+    </>
+  );
+}
+
 function ProtectedDashboard({ user, onLogout }) {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const page = location.pathname;
+  const isDashboardPage = page === '/dashboard';
+  const isApplicationsPage = page === '/applications';
+  const isSkillsPage = page === '/skills';
+  const isCareerGoalsPage = page === '/career-goals';
+  const isInsightsPage = page === '/insights';
+  const isSettingsPage = page === '/settings';
   const [error, setError] = useState('');
   const [stages, setStages] = useState([]);
   const [stageError, setStageError] = useState('');
@@ -411,6 +675,10 @@ function ProtectedDashboard({ user, onLogout }) {
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [stageFilter, setStageFilter] = useState('');
+
+  useEffect(() => {
+    setSearchTerm(query);
+  }, [query]);
 
   useEffect(() => {
     apiRequest('/api/stages')
@@ -572,19 +840,19 @@ function ProtectedDashboard({ user, onLogout }) {
   });
 
   return (
-    <main className="dashboard">
-      <header className="dashboard-header">
-        <Link className="dashboard-brand" to="/dashboard">
-          <img className="brand-mark" src="/ApplicationTrackerApp.jpeg" alt="" />
-          Career Tracker
-        </Link>
-        <button className="text-button" onClick={handleLogout} type="button">Sign out ↗</button>
-      </header>
-      <section className="welcome-card">
+    <AppShell
+      onLogout={handleLogout}
+      upcomingDeadlineCount={dashboardSummary?.upcomingDeadlines.length ?? 0}
+      user={user}
+    >
+      {error && <p className="form-error application-list-error" role="alert">{error}</p>}
+      {applicationError && <p className="form-error application-list-error" role="alert">{applicationError}</p>}
+      {isDashboardPage ? (
+        <>
+      <section className="welcome-card page-heading">
         <p className="eyebrow">YOUR PRIVATE WORKSPACE</p>
         <h1>Welcome, {user.username}.</h1>
         <p>Keep every opportunity and next step together in one place.</p>
-        {error && <p className="form-error" role="alert">{error}</p>}
       </section>
       <section className="dashboard-overview" aria-label="Application overview">
         <div className="summary-card summary-total">
@@ -609,7 +877,7 @@ function ProtectedDashboard({ user, onLogout }) {
             </div>
           ) : <p className="summary-muted">Loading stage counts…</p>}
         </div>
-        <div className="summary-card upcoming-card">
+        <div className="summary-card upcoming-card" id="upcoming-deadlines">
           <div className="summary-section-heading">
             <div>
               <p className="eyebrow">NEXT 7 DAYS</p>
@@ -637,29 +905,10 @@ function ProtectedDashboard({ user, onLogout }) {
           )}
         </div>
       </section>
-      <section className="skills-section" aria-labelledby="most-requested-skills-title">
-        <div className="skills-section-heading">
-          <div>
-            <p className="eyebrow">SKILLS IN DEMAND</p>
-            <h2 id="most-requested-skills-title">Most Requested Skills</h2>
-            <p>See which skills appear most often across your saved applications.</p>
-          </div>
-        </div>
-        {!dashboardSummary ? (
-          <p className="skills-empty">Loading skill counts…</p>
-        ) : dashboardSummary.mostRequestedSkills.length ? (
-          <ol className="skill-ranking">
-            {dashboardSummary.mostRequestedSkills.map((skill) => (
-              <li key={skill.skillName.toLowerCase()}>
-                <span>{skill.skillName}</span>
-                <strong>{skill.count} {skill.count === 1 ? 'job' : 'jobs'}</strong>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="skills-empty">No skills have been added yet.</p>
-        )}
-      </section>
+      <SkillsSection dashboardSummary={dashboardSummary} />
+        </>
+      ) : isApplicationsPage ? (
+        <>
       <section className="applications-section" aria-labelledby="applications-title">
         <div className="applications-heading">
           <div>
@@ -671,7 +920,6 @@ function ProtectedDashboard({ user, onLogout }) {
             Add application <span aria-hidden="true">+</span>
           </button>
         </div>
-        {applicationError && <p className="form-error application-list-error" role="alert">{applicationError}</p>}
         <div className="application-filters">
           <div className="application-search">
             <label htmlFor="application-search">Search applications</label>
@@ -815,6 +1063,27 @@ function ProtectedDashboard({ user, onLogout }) {
         </form>
         {stageError && <p className="form-error" role="alert">{stageError}</p>}
       </section>
+        </>
+      ) : isSkillsPage ? (
+        <>
+          <PageIntro
+            description="Review the skills appearing most often across your saved applications."
+            eyebrow="SKILLS"
+            title="Most Requested Skills"
+          />
+          <SkillsSection dashboardSummary={dashboardSummary} />
+        </>
+      ) : isCareerGoalsPage ? (
+        <CareerGoalsWorkspace
+          applications={applications}
+          dashboardSummary={dashboardSummary}
+          stages={stages}
+        />
+      ) : isInsightsPage ? (
+        <InsightsWorkspace dashboardSummary={dashboardSummary} />
+      ) : isSettingsPage ? (
+        <SettingsWorkspace onLogout={handleLogout} user={user} />
+      ) : null}
       {applicationForm && (
         <ApplicationForm
           application={applicationForm.application}
@@ -823,7 +1092,7 @@ function ProtectedDashboard({ user, onLogout }) {
           stages={stages}
         />
       )}
-    </main>
+    </AppShell>
   );
 }
 
@@ -871,6 +1140,26 @@ export default function App() {
       />
       <Route
         path="/dashboard"
+        element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/applications"
+        element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/skills"
+        element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/career-goals"
+        element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/insights"
+        element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/settings"
         element={user ? <ProtectedDashboard user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
       />
       <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
