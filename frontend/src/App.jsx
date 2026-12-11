@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from './api.js';
 
@@ -51,32 +51,32 @@ function AppShell({ children, onLogout, upcomingDeadlineCount = 0, user }) {
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
-        <Link className="sidebar-brand" to="/dashboard">
+        <Link aria-label="Career Tracker dashboard" className="sidebar-brand" to="/dashboard">
           <img className="sidebar-logo" src="/ApplicationTrackerApp.jpeg" alt="" />
           <span>Career Tracker</span>
         </Link>
         <nav className="sidebar-nav" aria-label="Primary navigation">
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} end to="/dashboard">
+          <NavLink aria-label="Dashboard" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} end to="/dashboard">
             <Icon name="overview" />
             <span>Overview</span>
           </NavLink>
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/applications">
+          <NavLink aria-label="Applications" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/applications">
             <Icon name="applications" />
             <span>Applications</span>
           </NavLink>
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/skills">
+          <NavLink aria-label="Skills" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/skills">
             <Icon name="skills" />
             <span>Skills</span>
           </NavLink>
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/career-goals">
+          <NavLink aria-label="Career Goals" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/career-goals">
             <Icon name="goals" />
             <span>Career Goals</span>
           </NavLink>
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/insights">
+          <NavLink aria-label="Insights" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/insights">
             <Icon name="insights" />
             <span>Insights</span>
           </NavLink>
-          <NavLink className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/settings">
+          <NavLink aria-label="Settings" className={({ isActive }) => `sidebar-link${isActive ? ' is-active' : ''}`} to="/settings">
             <Icon name="settings" />
             <span>Settings</span>
           </NavLink>
@@ -245,6 +245,7 @@ function AuthPage({ mode, onAuthenticated }) {
 }
 
 function ApplicationForm({ application, stages, onCancel, onSaved }) {
+  const dialogRef = useRef(null);
   const [form, setForm] = useState({
     companyName: application?.companyName ?? '',
     roleTitle: application?.roleTitle ?? '',
@@ -264,69 +265,92 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
   const [tipsSaving, setTipsSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    function handleEscape(event) {
+      if (event.key === 'Escape' && !submitting) onCancel();
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = [...dialogRef.current.querySelectorAll(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )];
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [onCancel, submitting]);
+
+  async function handleGetInterviewTips() {
+    setTipsError('');
+    setTipsLoading(true);
+    try {
+      const { questions } = await apiRequest('/api/ai/interview-tips', {
+        method: 'POST',
+        body: JSON.stringify({
+          roleTitle: form.roleTitle,
+          skills: parseSkillInput(form.skills),
+          jobDescription: form.jobDescription,
+        }),
+      });
+      setInterviewTips(questions);
+    } catch (requestError) {
+      setTipsError(requestError.message);
+    } finally {
+      setTipsLoading(false);
+    }
+  }
+
+  async function handleCopyInterviewTips() {
+    setTipsError('');
+    try {
+      await navigator.clipboard.writeText(interviewTips.map((question, index) => `${index + 1}. ${question}`).join('\n'));
+    } catch {
+      setTipsError('Copy failed. Select the questions and copy them manually.');
+    }
+  }
+
+  async function handleSaveInterviewTipsToNotes() {
+    setTipsError('');
+    const questionText = `Interview questions:\n${interviewTips.map((question) => `• ${question}`).join('\n')}`;
+    const notes = form.notes.trim()
+      ? `${form.notes.trim()}\n\n${questionText}`
+      : questionText;
+    if (notes.length > 10000) {
+      setTipsError('The questions do not fit in the notes field.');
+      return;
+    }
+    setTipsSaving(true);
+    try {
+      const applicationDetails = { ...form, notes };
+      delete applicationDetails.skills;
+      const { application: savedApplication } = await apiRequest(`/api/applications/${application.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...applicationDetails,
+          skills: parseSkillInput(form.skills),
+        }),
+      });
+      onSaved(savedApplication);
+    } catch (requestError) {
+      setTipsError(requestError.message);
+    } finally {
+      setTipsSaving(false);
+    }
+  }
+
   async function handleExtractSkills() {
     setExtractionError('');
     if (!form.jobDescription.trim()) {
       setExtractionError('Paste a job description to extract skills.');
       return;
-    }
-
-    async function handleGetInterviewTips() {
-      setTipsError('');
-      setTipsLoading(true);
-      try {
-        const { questions } = await apiRequest('/api/ai/interview-tips', {
-          method: 'POST',
-          body: JSON.stringify({
-            roleTitle: form.roleTitle,
-            skills: parseSkillInput(form.skills),
-            jobDescription: form.jobDescription,
-          }),
-        });
-        setInterviewTips(questions);
-      } catch (requestError) {
-        setTipsError(requestError.message);
-      } finally {
-        setTipsLoading(false);
-      }
-    }
-
-    async function handleCopyInterviewTips() {
-      setTipsError('');
-      try {
-        await navigator.clipboard.writeText(interviewTips.map((question, index) => `${index + 1}. ${question}`).join('\n'));
-      } catch {
-        setTipsError('Copy failed. Select the questions and copy them manually.');
-      }
-    }
-
-    async function handleSaveInterviewTipsToNotes() {
-      setTipsError('');
-      const questionText = `Interview questions:\n${interviewTips.map((question) => `• ${question}`).join('\n')}`;
-      const notes = form.notes.trim()
-        ? `${form.notes.trim()}\n\n${questionText}`
-        : questionText;
-      if (notes.length > 10000) {
-        setTipsError('The questions do not fit in the notes field.');
-        return;
-      }
-      setTipsSaving(true);
-      try {
-        const applicationDetails = { ...form, notes };
-        delete applicationDetails.skills;
-        const { application: savedApplication } = await apiRequest(`/api/applications/${application.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            ...applicationDetails,
-            skills: parseSkillInput(form.skills),
-          }),
-        });
-        onSaved(savedApplication);
-      } catch (requestError) {
-        setTipsError(requestError.message);
-      } finally {
-        setTipsSaving(false);
-      }
     }
 
     setExtracting(true);
@@ -395,7 +419,7 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     <div className="application-form-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !submitting) onCancel();
     }}>
-      <section className="application-form-dialog" aria-labelledby="application-form-title" aria-modal="true" role="dialog">
+      <section ref={dialogRef} className="application-form-dialog" aria-labelledby="application-form-title" aria-modal="true" role="dialog">
         <div className="application-form-heading">
           <div>
             <p className="eyebrow">APPLICATION DETAILS</p>
@@ -546,6 +570,413 @@ function SkillsSection({ dashboardSummary }) {
   );
 }
 
+function ApplicationDetailsModal({ application, onClose, onEdit }) {
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    function handleEscape(event) {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = [...dialogRef.current.querySelectorAll(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )];
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [onClose]);
+
+  if (!application) return null;
+  return (
+    <div className="application-form-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section ref={dialogRef} className="application-details-dialog" aria-labelledby="application-details-title" aria-modal="true" role="dialog">
+        <div className="application-form-heading">
+          <div>
+            <p className="eyebrow">APPLICATION DETAILS</p>
+            <h2 id="application-details-title">{application.roleTitle}</h2>
+            <p className="application-details-company">{application.companyName}</p>
+          </div>
+          <button autoFocus className="close-button" onClick={onClose} type="button" aria-label="Close application details">×</button>
+        </div>
+        <dl className="application-details-grid">
+          <div><dt>Stage</dt><dd>{application.stageName ?? 'No stage'}</dd></div>
+          <div><dt>Applied</dt><dd>{application.createdAt ? new Date(application.createdAt).toLocaleDateString() : 'Not available'}</dd></div>
+          <div><dt>Deadline</dt><dd>{application.deadline ? new Date(`${application.deadline}T00:00:00`).toLocaleDateString() : 'No deadline'}</dd></div>
+          <div><dt>Job link</dt><dd>{application.jobLink ? <a href={application.jobLink} rel="noreferrer" target="_blank">Open original job ↗</a> : 'No job link'}</dd></div>
+        </dl>
+        {application.skills?.length > 0 && (
+          <div className="application-details-block">
+            <h3>Skills</h3>
+            <ul className="application-skills">{application.skills.map((skill) => <li key={skill.toLowerCase()}>{skill}</li>)}</ul>
+          </div>
+        )}
+        {application.jobDescription && (
+          <div className="application-details-block"><h3>Job description</h3><p>{application.jobDescription}</p></div>
+        )}
+        {application.notes && (
+          <div className="application-details-block"><h3>Notes</h3><p>{application.notes}</p></div>
+        )}
+        <div className="application-form-actions">
+          <button className="secondary-button" onClick={onClose} type="button">Close</button>
+          <button className="primary-button" onClick={() => onEdit(application)} type="button">Edit application</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ApplicationsWorkspace({
+  applications,
+  applicationsLoading,
+  deadlineFilter,
+  onClearFilters,
+  onDelete,
+  onEdit,
+  onOpenDetails,
+  onStageChange,
+  onStageFilterChange,
+  savingStageId,
+  searchTerm,
+  setDeadlineFilter,
+  setSearchTerm,
+  setSortBy,
+  sortBy,
+  stageFilter,
+  stages,
+}) {
+  const [view, setView] = useState('list');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const filtered = applications.filter((application) => {
+    const matchesSearch = !normalizedSearch
+      || application.companyName.toLowerCase().includes(normalizedSearch)
+      || application.roleTitle.toLowerCase().includes(normalizedSearch);
+    const matchesStage = !stageFilter
+      || (application.stageId != null && String(application.stageId) === stageFilter);
+    const deadline = application.deadline ? new Date(`${application.deadline}T00:00:00`) : null;
+    const matchesDeadline = deadlineFilter === 'all'
+      || (deadlineFilter === 'none' && !deadline)
+      || (deadlineFilter === 'upcoming' && deadline && deadline >= today)
+      || (deadlineFilter === 'past' && deadline && deadline < today);
+    return matchesSearch && matchesStage && matchesDeadline;
+  }).sort((left, right) => {
+    if (sortBy === 'company') return left.companyName.localeCompare(right.companyName);
+    if (sortBy === 'deadline') {
+      if (!left.deadline) return 1;
+      if (!right.deadline) return -1;
+      return left.deadline.localeCompare(right.deadline);
+    }
+    if (sortBy === 'oldest') return new Date(left.createdAt) - new Date(right.createdAt);
+    return new Date(right.createdAt) - new Date(left.createdAt);
+  });
+  const hasFilters = Boolean(normalizedSearch || stageFilter || deadlineFilter !== 'all' || sortBy !== 'newest');
+
+  function ApplicationActions({ application }) {
+    return (
+      <div className="application-row-actions">
+        <button className="text-button" onClick={() => onOpenDetails(application)} type="button">View</button>
+        <button className="text-button" onClick={() => onEdit(application)} type="button">Edit</button>
+        {application.jobLink && <a className="text-button" href={application.jobLink} rel="noreferrer" target="_blank">Job ↗</a>}
+        <button className="danger-button" onClick={() => onDelete(application)} type="button">Delete</button>
+      </div>
+    );
+  }
+
+  function StageSelect({ application }) {
+    return (
+      <select
+        aria-label={`Stage for ${application.roleTitle} at ${application.companyName}`}
+        className="application-stage-select"
+        disabled={savingStageId !== null || !stages.length}
+        onChange={(event) => onStageChange(application, event.target.value)}
+        value={application.stageId == null ? '' : String(application.stageId)}
+      >
+        <option value="">No stage</option>
+        {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+      </select>
+    );
+  }
+
+  return (
+    <section className="applications-workspace" aria-labelledby="applications-title">
+      <div className="applications-workspace-heading">
+        <div>
+          <p className="eyebrow">APPLICATION MANAGEMENT</p>
+          <h2 id="applications-title">Applications</h2>
+          <p>Search, organize, and update every opportunity in one workspace.</p>
+        </div>
+        <button className="primary-button add-application-button" onClick={() => onEdit(null)} type="button">
+          Add Application <span aria-hidden="true">+</span>
+        </button>
+      </div>
+
+      <div className="application-toolbar">
+        <div className="application-search-field">
+          <label htmlFor="application-search">Search</label>
+          <input
+            id="application-search"
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Company or job title"
+            type="search"
+            value={searchTerm}
+          />
+        </div>
+        <div className="application-filter-field">
+          <label htmlFor="application-stage-filter">Stage</label>
+          <select id="application-stage-filter" onChange={onStageFilterChange} value={stageFilter}>
+            <option value="">All stages</option>
+            {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+          </select>
+        </div>
+        <div className="application-filter-field">
+          <label htmlFor="application-deadline-filter">Deadline</label>
+          <select id="application-deadline-filter" onChange={(event) => setDeadlineFilter(event.target.value)} value={deadlineFilter}>
+            <option value="all">Any deadline</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="past">Past</option>
+            <option value="none">No deadline</option>
+          </select>
+        </div>
+        <div className="application-filter-field">
+          <label htmlFor="application-sort">Sort</label>
+          <select id="application-sort" onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
+            <option value="newest">Newest applied</option>
+            <option value="oldest">Oldest applied</option>
+            <option value="deadline">Nearest deadline</option>
+            <option value="company">Company A-Z</option>
+          </select>
+        </div>
+        <button className="secondary-button clear-filters" disabled={!hasFilters} onClick={onClearFilters} type="button">Clear filters</button>
+      </div>
+
+      <div className="application-workspace-bar">
+        <span aria-live="polite"><strong>{filtered.length}</strong> {filtered.length === 1 ? 'application' : 'applications'}</span>
+        <div className="view-toggle" aria-label="Application view">
+          <button className={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')} type="button">List</button>
+          <button className={view === 'board' ? 'is-active' : ''} onClick={() => setView('board')} type="button">Board</button>
+        </div>
+      </div>
+
+      {applicationsLoading ? (
+        <p className="applications-empty">Loading your applications…</p>
+      ) : filtered.length ? view === 'list' ? (
+        <>
+          <div className="application-table-wrap">
+            <table className="application-table">
+              <thead><tr><th>Company</th><th>Job title</th><th>Applied</th><th>Stage</th><th>Next action</th><th>Actions</th></tr></thead>
+              <tbody>
+                {filtered.map((application) => (
+                  <tr key={application.id}>
+                    <td><button className="application-company-link" onClick={() => onOpenDetails(application)} type="button">{application.companyName}</button></td>
+                    <td><strong>{application.roleTitle}</strong></td>
+                    <td>{application.createdAt ? new Date(application.createdAt).toLocaleDateString() : '—'}</td>
+                    <td><StageSelect application={application} /></td>
+                    <td>{application.deadline ? new Date(`${application.deadline}T00:00:00`).toLocaleDateString() : 'No deadline'}</td>
+                    <td><ApplicationActions application={application} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="application-mobile-list">
+            {filtered.map((application) => (
+              <article className="application-mobile-card" key={application.id}>
+                <button className="application-mobile-title" onClick={() => onOpenDetails(application)} type="button">
+                  <strong>{application.roleTitle}</strong><span>{application.companyName}</span>
+                </button>
+                <dl><div><dt>Applied</dt><dd>{application.createdAt ? new Date(application.createdAt).toLocaleDateString() : '—'}</dd></div><div><dt>Next action</dt><dd>{application.deadline ? new Date(`${application.deadline}T00:00:00`).toLocaleDateString() : 'No deadline'}</dd></div></dl>
+                <StageSelect application={application} />
+                <ApplicationActions application={application} />
+              </article>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="application-kanban">
+          {stages.map((stage) => (
+            <section className="kanban-column" key={stage.id}>
+              <div className="kanban-column-heading"><h3>{stage.name}</h3><span>{filtered.filter((application) => String(application.stageId) === String(stage.id)).length}</span></div>
+              {filtered.filter((application) => String(application.stageId) === String(stage.id)).map((application) => (
+                <article className="kanban-card" key={application.id}>
+                  <button onClick={() => onOpenDetails(application)} type="button"><strong>{application.roleTitle}</strong><span>{application.companyName}</span></button>
+                  {application.deadline && <small>Deadline {new Date(`${application.deadline}T00:00:00`).toLocaleDateString()}</small>}
+                  <StageSelect application={application} />
+                  <ApplicationActions application={application} />
+                </article>
+              ))}
+            </section>
+          ))}
+          {filtered.some((application) => application.stageId == null) && (
+            <section className="kanban-column">
+              <div className="kanban-column-heading"><h3>No stage</h3><span>{filtered.filter((application) => application.stageId == null).length}</span></div>
+              {filtered.filter((application) => application.stageId == null).map((application) => (
+                <article className="kanban-card" key={application.id}>
+                  <button onClick={() => onOpenDetails(application)} type="button"><strong>{application.roleTitle}</strong><span>{application.companyName}</span></button>
+                  <StageSelect application={application} />
+                  <ApplicationActions application={application} />
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
+      ) : (
+        <div className="applications-empty">
+          <h3>{applications.length ? 'No matching applications found' : 'No applications yet'}</h3>
+          <p>{applications.length ? 'Try clearing filters or changing your search.' : 'Add your first application to start tracking your job search.'}</p>
+          {applications.length ? <button className="secondary-button" onClick={onClearFilters} type="button">Clear filters</button> : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function getStageStatus(stageName) {
+  const name = stageName.toLowerCase();
+  if (name.includes('offer')) return 'offer';
+  if (name.includes('interview')) return 'interview';
+  if (name.includes('reject')) return 'rejected';
+  if (name.includes('applied')) return 'applied';
+  return 'saved';
+}
+
+function getDeadlineUrgency(deadline) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const deadlineDate = new Date(`${deadline}T00:00:00`);
+  const days = Math.round((deadlineDate - today) / 86400000);
+  if (days === 0) return { label: 'Due today', tone: 'urgent' };
+  if (days === 1) return { label: 'Due tomorrow', tone: 'warning' };
+  if (days <= 7) return { label: `Due in ${days} days`, tone: 'warning' };
+  return { label: `Due in ${days} days`, tone: 'normal' };
+}
+
+function DashboardOverview({
+  applicationsLoading,
+  dashboardSummary,
+  onOpenApplication,
+  stages,
+  totalApplications,
+  username,
+}) {
+  const stageCounts = dashboardSummary?.stageCounts ?? [];
+  const findStageCount = (name) => stageCounts.find((stage) => stage.stageName.toLowerCase() === name)?.count ?? 0;
+  const interviewCount = findStageCount('interview');
+  const offerCount = findStageCount('offer');
+  const savedCount = findStageCount('saved');
+  const responseRate = totalApplications > 0 && savedCount > 0
+    ? Math.round(((totalApplications - savedCount) / totalApplications) * 100)
+    : null;
+  const interviewStage = stages.find((stage) => stage.name.toLowerCase() === 'interview');
+  const offerStage = stages.find((stage) => stage.name.toLowerCase() === 'offer');
+  const metrics = [
+    { label: 'Total applications', value: totalApplications, detail: 'in your pipeline', href: '/applications' },
+    { label: 'Interviews', value: interviewCount, detail: 'interview stage', href: interviewStage ? `/applications?stage=${interviewStage.id}` : '/applications' },
+    { label: 'Offers', value: offerCount, detail: 'offer stage', href: offerStage ? `/applications?stage=${offerStage.id}` : '/applications' },
+    { label: 'Response rate', value: responseRate == null ? 'N/A' : `${responseRate}%`, detail: responseRate == null ? 'needs a Saved stage' : 'past Saved stage', href: '/applications' },
+  ];
+
+  return (
+    <>
+      <section className="dashboard-greeting">
+        <div>
+          <p className="eyebrow">YOUR JOB SEARCH</p>
+          <h2>Welcome back, {username}.</h2>
+          <p>Here is the latest view of your applications and upcoming work.</p>
+        </div>
+        <Link className="secondary-button" to="/applications">View applications</Link>
+      </section>
+
+      <section className="dashboard-metrics" aria-label="Application metrics">
+        {metrics.map((metric) => (
+          <Link className="dashboard-metric" key={metric.label} to={metric.href}>
+            <span>{metric.label}</span>
+            <strong>{applicationsLoading ? '—' : metric.value}</strong>
+            <small>{metric.detail}</small>
+          </Link>
+        ))}
+      </section>
+
+      <div className="dashboard-grid">
+        <section className="dashboard-panel pipeline-panel" aria-labelledby="pipeline-title">
+          <div className="dashboard-panel-heading">
+            <div><p className="eyebrow">CURRENT PIPELINE</p><h2 id="pipeline-title">Application stages</h2></div>
+            <Link to="/applications">View all</Link>
+          </div>
+          {dashboardSummary ? (
+            stageCounts.length ? (
+              <div className="pipeline-stage-list">
+                {stageCounts.map((stage) => (
+                  <Link
+                    className={`pipeline-stage pipeline-${getStageStatus(stage.stageName)}`}
+                    key={stage.stageId}
+                    to={`/applications?stage=${stage.stageId}`}
+                  >
+                    <span className="pipeline-stage-name"><span aria-hidden="true" />{stage.stageName}</span>
+                    <strong>{stage.count}</strong>
+                  </Link>
+                ))}
+              </div>
+            ) : <p className="dashboard-empty">No stages have been added yet.</p>
+          ) : <p className="dashboard-empty">Loading pipeline…</p>}
+        </section>
+
+        <section className="dashboard-panel deadlines-panel" id="upcoming-deadlines" aria-labelledby="deadlines-title">
+          <div className="dashboard-panel-heading">
+            <div><p className="eyebrow">NEXT ACTIONS</p><h2 id="deadlines-title">Upcoming deadlines</h2></div>
+            <span>{dashboardSummary?.upcomingDeadlines.length ?? 0}</span>
+          </div>
+          {!dashboardSummary ? (
+            <p className="dashboard-empty">Loading deadlines…</p>
+          ) : dashboardSummary.upcomingDeadlines.length ? (
+            <div className="deadline-card-list">
+              {dashboardSummary.upcomingDeadlines.map((application) => {
+                const urgency = getDeadlineUrgency(application.deadline);
+                return (
+                  <button
+                    className="deadline-card"
+                    key={application.id}
+                    onClick={() => onOpenApplication(application)}
+                    type="button"
+                  >
+                    <span className="deadline-card-date">
+                      {new Date(`${application.deadline}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </span>
+                    <span className="deadline-card-content">
+                      <strong>{application.roleTitle}</strong>
+                      <small>{application.companyName}</small>
+                    </span>
+                    <span className={`deadline-urgency urgency-${urgency.tone}`}>{urgency.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dashboard-empty deadline-empty">
+              <strong>No upcoming deadlines</strong>
+              <span>Applications with future deadlines will appear here.</span>
+            </div>
+          )}
+        </section>
+
+        <SkillsSection dashboardSummary={dashboardSummary} />
+      </div>
+    </>
+  );
+}
+
 function CareerGoalsWorkspace({ applications, dashboardSummary, stages }) {
   const skillCount = dashboardSummary?.mostRequestedSkills.length ?? 0;
   const upcomingCount = dashboardSummary?.upcomingDeadlines.length ?? 0;
@@ -650,8 +1081,10 @@ function SettingsWorkspace({ onLogout, user }) {
 
 function ProtectedDashboard({ user, onLogout }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
+  const stageQuery = searchParams.get('stage') ?? '';
   const page = location.pathname;
   const isDashboardPage = page === '/dashboard';
   const isApplicationsPage = page === '/applications';
@@ -671,14 +1104,21 @@ function ProtectedDashboard({ user, onLogout }) {
   const [applicationsLoading, setApplicationsLoading] = useState(true);
   const [applicationError, setApplicationError] = useState('');
   const [applicationForm, setApplicationForm] = useState(null);
+  const [applicationDetails, setApplicationDetails] = useState(null);
   const [savingStageId, setSavingStageId] = useState(null);
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [stageFilter, setStageFilter] = useState('');
+  const [deadlineFilter, setDeadlineFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
 
   useEffect(() => {
     setSearchTerm(query);
   }, [query]);
+
+  useEffect(() => {
+    setStageFilter(stageQuery);
+  }, [stageQuery]);
 
   useEffect(() => {
     apiRequest('/api/stages')
@@ -829,15 +1269,27 @@ function ProtectedDashboard({ user, onLogout }) {
     refreshDashboardSummary();
   }
 
-  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
-  const filteredApplications = applications.filter((application) => {
-    const matchesSearch = !normalizedSearchTerm
-      || application.companyName.toLowerCase().includes(normalizedSearchTerm)
-      || application.roleTitle.toLowerCase().includes(normalizedSearchTerm);
-    const matchesStage = !stageFilter
-      || (application.stageId != null && String(application.stageId) === stageFilter);
-    return matchesSearch && matchesStage;
-  });
+  function handleStageFilterChange(event) {
+    const nextStage = event.target.value;
+    setStageFilter(nextStage);
+    const params = new URLSearchParams(searchParams);
+    if (nextStage) params.set('stage', nextStage);
+    else params.delete('stage');
+    navigate(`/applications${params.toString() ? `?${params.toString()}` : ''}`);
+  }
+
+  function handleClearFilters() {
+    setSearchTerm('');
+    setStageFilter('');
+    setDeadlineFilter('all');
+    setSortBy('newest');
+    navigate('/applications');
+  }
+
+  function handleOpenApplicationForm(application) {
+    setApplicationDetails(null);
+    setApplicationForm(application ? { mode: 'edit', application } : { mode: 'create' });
+  }
 
   return (
     <AppShell
@@ -848,151 +1300,35 @@ function ProtectedDashboard({ user, onLogout }) {
       {error && <p className="form-error application-list-error" role="alert">{error}</p>}
       {applicationError && <p className="form-error application-list-error" role="alert">{applicationError}</p>}
       {isDashboardPage ? (
-        <>
-      <section className="welcome-card page-heading">
-        <p className="eyebrow">YOUR PRIVATE WORKSPACE</p>
-        <h1>Welcome, {user.username}.</h1>
-        <p>Keep every opportunity and next step together in one place.</p>
-      </section>
-      <section className="dashboard-overview" aria-label="Application overview">
-        <div className="summary-card summary-total">
-          <p className="summary-label">Total applications</p>
-          <strong className="summary-total-number">{dashboardSummary?.totalApplications ?? (applicationsLoading ? '—' : applications.length)}</strong>
-          <span className="summary-caption">opportunities in your pipeline</span>
-        </div>
-        <div className="summary-card summary-stages">
-          <div className="summary-section-heading">
-            <h2>By stage</h2>
-            <span>Current pipeline</span>
-          </div>
-          {dashboardSummary ? (
-            <div className="stage-count-grid">
-              {dashboardSummary.stageCounts.map((stage) => (
-                <div className="stage-count-item" key={stage.stageId}>
-                  <span>{stage.stageName}</span>
-                  <strong>{stage.count}</strong>
-                </div>
-              ))}
-              {!dashboardSummary.stageCounts.length && <p className="summary-muted">Add a stage to see your breakdown.</p>}
-            </div>
-          ) : <p className="summary-muted">Loading stage counts…</p>}
-        </div>
-        <div className="summary-card upcoming-card" id="upcoming-deadlines">
-          <div className="summary-section-heading">
-            <div>
-              <p className="eyebrow">NEXT 7 DAYS</p>
-              <h2>Upcoming deadlines</h2>
-            </div>
-            <span className="deadline-count">{dashboardSummary?.upcomingDeadlines.length ?? '—'}</span>
-          </div>
-          {!dashboardSummary ? (
-            <p className="summary-muted">Loading deadlines…</p>
-          ) : dashboardSummary.upcomingDeadlines.length ? (
-            <ul className="deadline-list">
-              {dashboardSummary.upcomingDeadlines.map((application) => (
-                <li className="deadline-item" key={application.id}>
-                  <span className="deadline-date">{new Date(`${application.deadline}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-                  <div className="deadline-details">
-                    <strong>{application.roleTitle}</strong>
-                    <span>{application.companyName}{application.stageName ? ` · ${application.stageName}` : ''}</span>
-                  </div>
-                  <button className="text-button" onClick={() => setApplicationForm({ mode: 'edit', application })} type="button">Edit</button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="summary-muted deadline-empty">Nothing due in the next 7 days. You’re all caught up.</p>
-          )}
-        </div>
-      </section>
-      <SkillsSection dashboardSummary={dashboardSummary} />
-        </>
+        <DashboardOverview
+          applicationsLoading={applicationsLoading}
+          dashboardSummary={dashboardSummary}
+          onOpenApplication={setApplicationDetails}
+          stages={stages}
+          totalApplications={dashboardSummary?.totalApplications ?? applications.length}
+          username={user.username}
+        />
       ) : isApplicationsPage ? (
         <>
-      <section className="applications-section" aria-labelledby="applications-title">
-        <div className="applications-heading">
-          <div>
-            <p className="eyebrow">YOUR JOB SEARCH</p>
-            <h2 id="applications-title">Applications</h2>
-            <p>Track each opportunity from first look to final decision.</p>
-          </div>
-          <button className="primary-button add-application-button" onClick={() => setApplicationForm({ mode: 'create' })} type="button">
-            Add application <span aria-hidden="true">+</span>
-          </button>
-        </div>
-        <div className="application-filters">
-          <div className="application-search">
-            <label htmlFor="application-search">Search applications</label>
-            <input
-              id="application-search"
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search by company or role"
-              type="search"
-              value={searchTerm}
-            />
-          </div>
-          <div className="application-stage-filter">
-            <label htmlFor="application-stage-filter">Filter by stage</label>
-            <select
-              id="application-stage-filter"
-              onChange={(event) => setStageFilter(event.target.value)}
-              value={stageFilter}
-            >
-              <option value="">All Stages</option>
-              {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
-            </select>
-          </div>
-        </div>
-        {applicationsLoading ? (
-          <p className="applications-empty">Loading your applications…</p>
-        ) : filteredApplications.length ? (
-          <div className="application-list">
-            {filteredApplications.map((application) => (
-              <article className="application-card" key={application.id}>
-                <div className="application-card-main">
-                  <div className="application-card-title">
-                    <h3>{application.roleTitle}</h3>
-                    <p>{application.companyName}</p>
-                  </div>
-                  {application.deadline && <p className="application-deadline">Deadline <strong>{new Date(`${application.deadline}T00:00:00`).toLocaleDateString()}</strong></p>}
-                  {application.jobLink && <a className="application-link" href={application.jobLink} rel="noreferrer" target="_blank">View job ↗</a>}
-                  {application.notes && <p className="application-notes">{application.notes}</p>}
-                  {application.skills?.length > 0 && (
-                    <ul className="application-skills" aria-label="Required skills">
-                      {application.skills.map((skill) => <li key={skill.toLowerCase()}>{skill}</li>)}
-                    </ul>
-                  )}
-                </div>
-                <div className="application-card-actions">
-                  <label className="visually-hidden" htmlFor={`application-stage-${application.id}`}>Stage for {application.roleTitle} at {application.companyName}</label>
-                  <select
-                    className="application-stage-select"
-                    disabled={savingStageId !== null || !stages.length}
-                    id={`application-stage-${application.id}`}
-                    onChange={(event) => handleChangeApplicationStage(application, event.target.value)}
-                    value={application.stageId == null ? '' : String(application.stageId)}
-                  >
-                    <option value="">No stage</option>
-                    {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
-                  </select>
-                  <button className="text-button" onClick={() => setApplicationForm({ mode: 'edit', application })} type="button">Edit</button>
-                  <button className="danger-button" onClick={() => handleDeleteApplication(application)} type="button">Delete</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : applications.length ? (
-          <div className="applications-empty">
-            <h3>No matching applications found</h3>
-          </div>
-        ) : (
-          <div className="applications-empty">
-            <span className="empty-mark" aria-hidden="true">✳</span>
-            <h3>Your next opportunity starts here.</h3>
-            <p>Add your first application to keep its details and progress together.</p>
-          </div>
-        )}
-      </section>
+        <ApplicationsWorkspace
+          applications={applications}
+          applicationsLoading={applicationsLoading}
+          deadlineFilter={deadlineFilter}
+          onClearFilters={handleClearFilters}
+          onDelete={handleDeleteApplication}
+          onEdit={handleOpenApplicationForm}
+          onOpenDetails={setApplicationDetails}
+          onStageChange={handleChangeApplicationStage}
+          onStageFilterChange={handleStageFilterChange}
+          savingStageId={savingStageId}
+          searchTerm={searchTerm}
+          setDeadlineFilter={setDeadlineFilter}
+          setSearchTerm={setSearchTerm}
+          setSortBy={setSortBy}
+          sortBy={sortBy}
+          stageFilter={stageFilter}
+          stages={stages}
+        />
       <section className="stage-manager" aria-labelledby="stage-manager-title">
         <div className="stage-manager-heading">
           <div>
@@ -1084,6 +1420,13 @@ function ProtectedDashboard({ user, onLogout }) {
       ) : isSettingsPage ? (
         <SettingsWorkspace onLogout={handleLogout} user={user} />
       ) : null}
+      {applicationDetails && (
+        <ApplicationDetailsModal
+          application={applicationDetails}
+          onClose={() => setApplicationDetails(null)}
+          onEdit={handleOpenApplicationForm}
+        />
+      )}
       {applicationForm && (
         <ApplicationForm
           application={applicationForm.application}
