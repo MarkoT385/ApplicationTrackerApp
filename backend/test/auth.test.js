@@ -11,6 +11,7 @@ const JWT_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const users = [];
 const stages = [];
 const applications = [];
+const applicationSkills = [];
 let nextId = 1;
 let nextStageId = 1;
 let nextApplicationId = 1;
@@ -84,6 +85,23 @@ const pool = {
       applications.push(application);
       return [{ insertId: application.id }];
     }
+    if (query.startsWith('DELETE FROM application_skills')) {
+      for (let index = applicationSkills.length - 1; index >= 0; index -= 1) {
+        if (applicationSkills[index].application_id === Number(values[0])) {
+          applicationSkills.splice(index, 1);
+        }
+      }
+      return [{ affectedRows: 1 }];
+    }
+    if (query.startsWith('INSERT INTO application_skills')) {
+      for (let index = 0; index < values.length; index += 2) {
+        applicationSkills.push({
+          application_id: Number(values[index]),
+          skill_name: values[index + 1],
+        });
+      }
+      return [{ affectedRows: values.length / 2 }];
+    }
     if (query.includes('FROM applications') && query.includes('LEFT JOIN stages') && !query.includes('CURRENT_DATE()')) {
       const filtered = query.includes('applications.id = ?')
         ? applications.filter((application) => application.id === Number(values[0]) && application.user_id === Number(values[1]))
@@ -97,6 +115,9 @@ const pool = {
         notes: application.notes,
         stageId: application.stage_id,
         stageName: stages.find((stage) => stage.id === application.stage_id && stage.user_id === application.user_id)?.name ?? null,
+        skills: applicationSkills
+          .filter((skill) => skill.application_id === application.id)
+          .map((skill) => skill.skill_name),
         createdAt: '2026-01-01 00:00:00',
         updatedAt: '2026-01-01 00:00:00',
       }))];
@@ -119,6 +140,21 @@ const pool = {
           count: applications.filter((application) => application.user_id === stage.user_id && application.stage_id === stage.id).length,
         }))];
     }
+    if (query.startsWith('SELECT MAX(application_skills.skill_name)')) {
+      const counts = new Map();
+      applicationSkills.forEach((skill) => {
+        const application = applications.find((item) => item.id === skill.application_id);
+        if (application?.user_id !== Number(values[0])) return;
+        const key = skill.skill_name.toLowerCase();
+        const current = counts.get(key);
+        counts.set(key, {
+          skillName: current?.skillName ?? skill.skill_name,
+          count: (current?.count ?? 0) + 1,
+        });
+      });
+      return [[...counts.values()].sort((left, right) => right.count - left.count
+        || left.skillName.toLowerCase().localeCompare(right.skillName.toLowerCase()))];
+    }
     if (query.includes('CURRENT_DATE()')) {
       return [applications
         .filter((application) => application.user_id === Number(values[0])
@@ -135,6 +171,9 @@ const pool = {
           notes: application.notes,
           stageId: application.stage_id,
           stageName: stages.find((stage) => stage.id === application.stage_id && stage.user_id === application.user_id)?.name ?? null,
+          skills: applicationSkills
+            .filter((skill) => skill.application_id === application.id)
+            .map((skill) => skill.skill_name),
           createdAt: '2026-01-01 00:00:00',
           updatedAt: '2026-01-01 00:00:00',
         }))];
@@ -153,6 +192,11 @@ const pool = {
     if (query.startsWith('DELETE FROM applications')) {
       const index = applications.findIndex((application) => application.id === Number(values[0]) && application.user_id === Number(values[1]));
       if (index >= 0) applications.splice(index, 1);
+      for (let skillIndex = applicationSkills.length - 1; skillIndex >= 0; skillIndex -= 1) {
+        if (applicationSkills[skillIndex].application_id === Number(values[0])) {
+          applicationSkills.splice(skillIndex, 1);
+        }
+      }
       return [{ affectedRows: index >= 0 ? 1 : 0 }];
     }
     if (query.includes('WHERE username = ? OR email = ?')) {
@@ -173,6 +217,7 @@ before(() => {
   users.length = 0;
   stages.length = 0;
   applications.length = 0;
+  applicationSkills.length = 0;
   nextId = 1;
   nextStageId = 1;
   nextApplicationId = 1;
@@ -182,6 +227,7 @@ after(() => {
   users.length = 0;
   stages.length = 0;
   applications.length = 0;
+  applicationSkills.length = 0;
 });
 
 test('health endpoint reports that the API is ready', async () => {
@@ -269,10 +315,12 @@ test('users can create, view, edit, move, and delete applications', async () => 
     jobLink: 'https://example.com/jobs/1',
     deadline: '2026-12-01',
     notes: 'Follow up next week',
+    skills: ['React', 'SQL'],
   }).expect(201);
   const applicationId = created.body.application.id;
   assert.equal(created.body.application.companyName, 'Northstar');
   assert.equal(created.body.application.stageName, 'Saved');
+  assert.deepEqual(created.body.application.skills, ['React', 'SQL']);
 
   await agent.patch(`/api/applications/${applicationId}/stage`)
     .send({ stageId: userStages[1].id })
@@ -280,14 +328,55 @@ test('users can create, view, edit, move, and delete applications', async () => 
     .then(({ body }) => assert.equal(body.application.stageName, 'Applied'));
   const edited = await agent.patch(`/api/applications/${applicationId}`).send({
     companyName: 'Northstar Labs', roleTitle: 'Senior Engineer', stageId: userStages[1].id,
-    jobLink: '', deadline: '', notes: 'Interview scheduled',
+    jobLink: '', deadline: '', notes: 'Interview scheduled', skills: ['Python'],
   }).expect(200);
   assert.equal(edited.body.application.companyName, 'Northstar Labs');
   assert.equal(edited.body.application.notes, 'Interview scheduled');
+  assert.deepEqual(edited.body.application.skills, ['Python']);
   await agent.get('/api/applications').expect(200).then(({ body }) => assert.equal(body.applications.length, 1));
   await request(app).get(`/api/applications/${applicationId}`).expect(401);
   await agent.delete(`/api/applications/${applicationId}`).expect(204);
   await agent.get(`/api/applications/${applicationId}`).expect(404);
+});
+
+test('application skills update the most requested skill counts', async () => {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/signup')
+    .send({ username: 'skills_user', email: 'skills@example.com', password: 'a-strong-password' })
+    .expect(201);
+  const { stages: userStages } = (await agent.get('/api/stages').expect(200)).body;
+
+  const first = await agent.post('/api/applications').send({
+    companyName: 'First',
+    roleTitle: 'Engineer',
+    stageId: userStages[0].id,
+    skills: ['React', 'SQL'],
+  }).expect(201);
+  await agent.post('/api/applications').send({
+    companyName: 'Second',
+    roleTitle: 'Engineer',
+    stageId: userStages[0].id,
+    skills: ['React', 'Python'],
+  }).expect(201);
+
+  const summary = await agent.get('/api/applications/summary').expect(200);
+  assert.deepEqual(summary.body.mostRequestedSkills, [
+    { skillName: 'React', count: 2 },
+    { skillName: 'Python', count: 1 },
+    { skillName: 'SQL', count: 1 },
+  ]);
+
+  await agent.patch(`/api/applications/${first.body.application.id}`).send({
+    companyName: 'First',
+    roleTitle: 'Engineer',
+    stageId: userStages[0].id,
+    skills: ['Python'],
+  }).expect(200);
+  const updatedSummary = await agent.get('/api/applications/summary').expect(200);
+  assert.deepEqual(updatedSummary.body.mostRequestedSkills, [
+    { skillName: 'Python', count: 2 },
+    { skillName: 'React', count: 1 },
+  ]);
 });
 
 test('summary counts applications by stage and lists only the next seven days in date order', async () => {

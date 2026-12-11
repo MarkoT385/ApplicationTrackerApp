@@ -2,6 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { apiRequest } from './api.js';
 
+const MAX_SKILLS = 20;
+const MAX_SKILL_LENGTH = 50;
+
+function parseSkillInput(value) {
+  const seen = new Set();
+  return value.split(',').reduce((skills, skill) => {
+    const normalizedSkill = skill.trim();
+    const key = normalizedSkill.toLowerCase();
+    if (normalizedSkill && !seen.has(key)) {
+      seen.add(key);
+      skills.push(normalizedSkill);
+    }
+    return skills;
+  }, []);
+}
+
 function AuthPage({ mode, onAuthenticated }) {
   const navigate = useNavigate();
   const isSignup = mode === 'signup';
@@ -122,6 +138,7 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     jobLink: application?.jobLink ?? '',
     deadline: application?.deadline ?? '',
     notes: application?.notes ?? '',
+    skills: application?.skills?.join(', ') ?? '',
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -136,12 +153,30 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     setError('');
     setSubmitting(true);
     const isEditing = Boolean(application);
+    const skills = parseSkillInput(form.skills);
+    if (skills.length > MAX_SKILLS) {
+      setError(`Add up to ${MAX_SKILLS} skills.`);
+      setSubmitting(false);
+      return;
+    }
+    if (skills.some((skill) => skill.length > MAX_SKILL_LENGTH)) {
+      setError(`Each skill must be ${MAX_SKILL_LENGTH} characters or fewer.`);
+      setSubmitting(false);
+      return;
+    }
     try {
+      const applicationDetails = { ...form };
+      delete applicationDetails.skills;
       const { application: savedApplication } = await apiRequest(
         isEditing ? `/api/applications/${application.id}` : '/api/applications',
         {
           method: isEditing ? 'PATCH' : 'POST',
-          body: JSON.stringify({ ...form, companyName: form.companyName.trim(), roleTitle: form.roleTitle.trim() }),
+          body: JSON.stringify({
+            ...applicationDetails,
+            companyName: form.companyName.trim(),
+            roleTitle: form.roleTitle.trim(),
+            skills,
+          }),
         },
       );
       onSaved(savedApplication);
@@ -200,6 +235,18 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
             <div className="field-group field-full-width">
               <label htmlFor="application-notes">Notes</label>
               <textarea id="application-notes" maxLength={10000} name="notes" onChange={updateField} placeholder="People to follow up with, interview notes, and more…" rows={4} value={form.notes} />
+            </div>
+            <div className="field-group field-full-width">
+              <label htmlFor="application-skills">Skills</label>
+              <input
+                id="application-skills"
+                maxLength={1000}
+                name="skills"
+                onChange={updateField}
+                placeholder="React, SQL, Python"
+                value={form.skills}
+              />
+              <p className="field-help">Separate skills with commas.</p>
             </div>
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
@@ -453,6 +500,29 @@ function ProtectedDashboard({ user, onLogout }) {
           )}
         </div>
       </section>
+      <section className="skills-section" aria-labelledby="most-requested-skills-title">
+        <div className="skills-section-heading">
+          <div>
+            <p className="eyebrow">SKILLS IN DEMAND</p>
+            <h2 id="most-requested-skills-title">Most Requested Skills</h2>
+            <p>See which skills appear most often across your saved applications.</p>
+          </div>
+        </div>
+        {!dashboardSummary ? (
+          <p className="skills-empty">Loading skill counts…</p>
+        ) : dashboardSummary.mostRequestedSkills.length ? (
+          <ol className="skill-ranking">
+            {dashboardSummary.mostRequestedSkills.map((skill) => (
+              <li key={skill.skillName.toLowerCase()}>
+                <span>{skill.skillName}</span>
+                <strong>{skill.count} {skill.count === 1 ? 'job' : 'jobs'}</strong>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="skills-empty">No skills have been added yet.</p>
+        )}
+      </section>
       <section className="applications-section" aria-labelledby="applications-title">
         <div className="applications-heading">
           <div>
@@ -502,6 +572,11 @@ function ProtectedDashboard({ user, onLogout }) {
                   {application.deadline && <p className="application-deadline">Deadline <strong>{new Date(`${application.deadline}T00:00:00`).toLocaleDateString()}</strong></p>}
                   {application.jobLink && <a className="application-link" href={application.jobLink} rel="noreferrer" target="_blank">View job ↗</a>}
                   {application.notes && <p className="application-notes">{application.notes}</p>}
+                  {application.skills?.length > 0 && (
+                    <ul className="application-skills" aria-label="Required skills">
+                      {application.skills.map((skill) => <li key={skill.toLowerCase()}>{skill}</li>)}
+                    </ul>
+                  )}
                 </div>
                 <div className="application-card-actions">
                   <label className="visually-hidden" htmlFor={`application-stage-${application.id}`}>Stage for {application.roleTitle} at {application.companyName}</label>

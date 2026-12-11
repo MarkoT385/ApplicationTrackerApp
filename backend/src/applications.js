@@ -3,6 +3,8 @@ import { Router } from 'express';
 const MAX_COMPANY_LENGTH = 150;
 const MAX_ROLE_LENGTH = 150;
 const MAX_NOTES_LENGTH = 10000;
+const MAX_SKILL_LENGTH = 50;
+const MAX_SKILLS = 20;
 const ID_PATTERN = /^[1-9]\d*$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -50,6 +52,30 @@ function validateApplication(body) {
     return { error: 'Select a valid stage.' };
   }
 
+  let skills;
+  if (Object.hasOwn(body, 'skills')) {
+    if (!Array.isArray(body.skills) || body.skills.length > MAX_SKILLS) {
+      return { error: `Add up to ${MAX_SKILLS} skills.` };
+    }
+    const normalizedSkills = [];
+    const seen = new Set();
+    for (const skill of body.skills) {
+      if (typeof skill !== 'string') {
+        return { error: 'Skills must be text.' };
+      }
+      const normalizedSkill = skill.trim();
+      if (!normalizedSkill || normalizedSkill.length > MAX_SKILL_LENGTH) {
+        return { error: `Each skill must be between 1 and ${MAX_SKILL_LENGTH} characters.` };
+      }
+      const key = normalizedSkill.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        normalizedSkills.push(normalizedSkill);
+      }
+    }
+    skills = normalizedSkills;
+  }
+
   return {
     value: {
       companyName,
@@ -58,6 +84,7 @@ function validateApplication(body) {
       deadline,
       notes: notes || null,
       stageId,
+      skills,
     },
   };
 }
@@ -71,10 +98,41 @@ const APPLICATION_SELECT = `
     applications.role_title AS roleTitle, applications.job_link AS jobLink,
     DATE_FORMAT(applications.deadline, '%Y-%m-%d') AS deadline,
     applications.notes, applications.stage_id AS stageId, stages.name AS stageName,
+    COALESCE((
+      SELECT JSON_ARRAYAGG(application_skills.skill_name)
+      FROM application_skills
+      WHERE application_skills.application_id = applications.id
+    ), JSON_ARRAY()) AS skills,
     applications.created_at AS createdAt, applications.updated_at AS updatedAt
   FROM applications
   LEFT JOIN stages ON stages.id = applications.stage_id AND stages.user_id = applications.user_id
 `;
+
+function parseSkills(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function replaceApplicationSkills(pool, applicationId, skills) {
+  await pool.execute(
+    'DELETE FROM application_skills WHERE application_id = ?',
+    [applicationId],
+  );
+  if (!skills.length) return;
+
+  const placeholders = skills.map(() => '(?, ?)').join(', ');
+  const values = skills.flatMap((skill) => [applicationId, skill]);
+  await pool.execute(
+    `INSERT INTO application_skills (application_id, skill_name) VALUES ${placeholders}`,
+    values,
+  );
+}
 
 async function validateOwnedStage(pool, stageId, userId) {
   if (stageId === null) return true;
@@ -111,6 +169,16 @@ export function createApplicationsRouter({ pool }) {
          ORDER BY applications.deadline ASC, applications.id ASC`,
         [req.userId],
       );
+      const [mostRequestedSkills] = await pool.execute(
+        `SELECT MAX(application_skills.skill_name) AS skillName,
+           COUNT(*) AS count
+         FROM application_skills
+         JOIN applications ON applications.id = application_skills.application_id
+         WHERE applications.user_id = ?
+         GROUP BY LOWER(application_skills.skill_name)
+         ORDER BY count DESC, LOWER(application_skills.skill_name) ASC`,
+        [req.userId],
+      );
 
       return res.json({
         totalApplications: Number(totalRow.totalApplications),
@@ -120,6 +188,10 @@ export function createApplicationsRouter({ pool }) {
           count: Number(stage.count),
         })),
         upcomingDeadlines,
+        mostRequestedSkills: mostRequestedSkills.map((skill) => ({
+          skillName: skill.skillName,
+          count: Number(skill.count),
+        })),
       });
     } catch (error) {
       return next(error);
@@ -132,7 +204,7 @@ export function createApplicationsRouter({ pool }) {
         `${APPLICATION_SELECT} WHERE applications.user_id = ? ORDER BY applications.updated_at DESC, applications.id DESC`,
         [req.userId],
       );
-      return res.json({ applications: rows });
+      return res.json({ applications: rows.map((application) => ({ ...application, skills: parseSkills(application.skills) })) });
     } catch (error) {
       return next(error);
     }
@@ -148,7 +220,7 @@ export function createApplicationsRouter({ pool }) {
         [id, req.userId],
       );
       if (!rows[0]) return res.status(404).json({ error: 'Application not found.' });
-      return res.json({ application: rows[0] });
+      return res.json({ application: { ...rows[0], skills: parseSkills(rows[0].skills) } });
     } catch (error) {
       return next(error);
     }
@@ -173,7 +245,10 @@ export function createApplicationsRouter({ pool }) {
         `${APPLICATION_SELECT} WHERE applications.id = ? AND applications.user_id = ? LIMIT 1`,
         [result.insertId, req.userId],
       );
-      return res.status(201).json({ application: rows[0] });
+      if (application.skills !== undefined) {
+        await replaceApplicationSkills(pool, result.insertId, application.skills);
+      }
+      return res.status(201).json({ application: { ...rows[0], skills: application.skills ?? [] } });
     } catch (error) {
       return next(error);
     }
@@ -208,7 +283,10 @@ export function createApplicationsRouter({ pool }) {
         `${APPLICATION_SELECT} WHERE applications.id = ? AND applications.user_id = ? LIMIT 1`,
         [id, req.userId],
       );
-      return res.json({ application: rows[0] });
+      if (application.skills !== undefined) {
+        await replaceApplicationSkills(pool, id, application.skills);
+      }
+      return res.json({ application: { ...rows[0], skills: application.skills ?? parseSkills(rows[0].skills) } });
     } catch (error) {
       return next(error);
     }
@@ -241,7 +319,7 @@ export function createApplicationsRouter({ pool }) {
         `${APPLICATION_SELECT} WHERE applications.id = ? AND applications.user_id = ? LIMIT 1`,
         [id, req.userId],
       );
-      return res.json({ application: rows[0] });
+      return res.json({ application: { ...rows[0], skills: parseSkills(rows[0].skills) } });
     } catch (error) {
       return next(error);
     }
