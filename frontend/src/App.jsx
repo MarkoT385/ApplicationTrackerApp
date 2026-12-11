@@ -48,7 +48,7 @@ function AuthPage({ mode, onAuthenticated }) {
   return (
     <main className="auth-layout">
       <section className="intro">
-        <div className="brand-mark">CT</div>
+        <img className="brand-mark" src="/ApplicationTrackerApp.jpeg" alt="Application Tracker App" />
         <p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
         <h1>Make your next move a little more manageable.</h1>
         <p className="intro-copy">
@@ -574,7 +574,10 @@ function ProtectedDashboard({ user, onLogout }) {
   return (
     <main className="dashboard">
       <header className="dashboard-header">
-        <Link className="dashboard-brand" to="/dashboard"><span className="brand-mark">CT</span> Career Tracker</Link>
+        <Link className="dashboard-brand" to="/dashboard">
+          <img className="brand-mark" src="/ApplicationTrackerApp.jpeg" alt="" />
+          Career Tracker
+        </Link>
         <button className="text-button" onClick={handleLogout} type="button">Sign out ↗</button>
       </header>
       <section className="welcome-card">
