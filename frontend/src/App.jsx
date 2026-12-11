@@ -228,6 +228,8 @@ function ProtectedDashboard({ user, onLogout }) {
   const [applicationForm, setApplicationForm] = useState(null);
   const [savingStageId, setSavingStageId] = useState(null);
   const [dashboardSummary, setDashboardSummary] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [stageFilter, setStageFilter] = useState('');
 
   useEffect(() => {
     apiRequest('/api/stages')
@@ -312,6 +314,7 @@ function ProtectedDashboard({ user, onLogout }) {
     try {
       await apiRequest(`/api/stages/${stageId}`, { method: 'DELETE' });
       setStages((current) => current.filter((stage) => stage.id !== stageId));
+      if (stageFilter === String(stageId)) setStageFilter('');
       setApplications((current) => current.map((application) => (
         String(application.stageId) === String(stageId)
           ? { ...application, stageId: null, stageName: null }
@@ -376,6 +379,16 @@ function ProtectedDashboard({ user, onLogout }) {
     setApplicationError('');
     refreshDashboardSummary();
   }
+
+  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+  const filteredApplications = applications.filter((application) => {
+    const matchesSearch = !normalizedSearchTerm
+      || application.companyName.toLowerCase().includes(normalizedSearchTerm)
+      || application.roleTitle.toLowerCase().includes(normalizedSearchTerm);
+    const matchesStage = !stageFilter
+      || (application.stageId != null && String(application.stageId) === stageFilter);
+    return matchesSearch && matchesStage;
+  });
 
   return (
     <main className="dashboard">
@@ -452,11 +465,34 @@ function ProtectedDashboard({ user, onLogout }) {
           </button>
         </div>
         {applicationError && <p className="form-error application-list-error" role="alert">{applicationError}</p>}
+        <div className="application-filters">
+          <div className="application-search">
+            <label htmlFor="application-search">Search applications</label>
+            <input
+              id="application-search"
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search by company or role"
+              type="search"
+              value={searchTerm}
+            />
+          </div>
+          <div className="application-stage-filter">
+            <label htmlFor="application-stage-filter">Filter by stage</label>
+            <select
+              id="application-stage-filter"
+              onChange={(event) => setStageFilter(event.target.value)}
+              value={stageFilter}
+            >
+              <option value="">All Stages</option>
+              {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+            </select>
+          </div>
+        </div>
         {applicationsLoading ? (
           <p className="applications-empty">Loading your applications…</p>
-        ) : applications.length ? (
+        ) : filteredApplications.length ? (
           <div className="application-list">
-            {applications.map((application) => (
+            {filteredApplications.map((application) => (
               <article className="application-card" key={application.id}>
                 <div className="application-card-main">
                   <div className="application-card-title">
@@ -484,6 +520,10 @@ function ProtectedDashboard({ user, onLogout }) {
                 </div>
               </article>
             ))}
+          </div>
+        ) : applications.length ? (
+          <div className="applications-empty">
+            <h3>No matching applications found</h3>
           </div>
         ) : (
           <div className="applications-empty">
