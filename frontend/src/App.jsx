@@ -139,9 +139,33 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     deadline: application?.deadline ?? '',
     notes: application?.notes ?? '',
     skills: application?.skills?.join(', ') ?? '',
+    jobDescription: '',
   });
   const [error, setError] = useState('');
+  const [extractionError, setExtractionError] = useState('');
+  const [extracting, setExtracting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  async function handleExtractSkills() {
+    setExtractionError('');
+    if (!form.jobDescription.trim()) {
+      setExtractionError('Paste a job description to extract skills.');
+      return;
+    }
+
+    setExtracting(true);
+    try {
+      const { skills } = await apiRequest('/api/ai/extract-skills', {
+        method: 'POST',
+        body: JSON.stringify({ jobDescription: form.jobDescription }),
+      });
+      setForm((current) => ({ ...current, skills: skills.join(', ') }));
+    } catch (requestError) {
+      setExtractionError(requestError.message);
+    } finally {
+      setExtracting(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -167,6 +191,7 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
     try {
       const applicationDetails = { ...form };
       delete applicationDetails.skills;
+      delete applicationDetails.jobDescription;
       const { application: savedApplication } = await apiRequest(
         isEditing ? `/api/applications/${application.id}` : '/api/applications',
         {
@@ -247,6 +272,27 @@ function ApplicationForm({ application, stages, onCancel, onSaved }) {
                 value={form.skills}
               />
               <p className="field-help">Separate skills with commas.</p>
+            </div>
+            <div className="field-group field-full-width ai-extraction">
+              <label htmlFor="job-description">Job description</label>
+              <textarea
+                id="job-description"
+                maxLength={20000}
+                name="jobDescription"
+                onChange={updateField}
+                placeholder="Paste the raw job description here…"
+                rows={7}
+                value={form.jobDescription}
+              />
+              <button
+                className="secondary-button extract-skills-button"
+                disabled={extracting || submitting}
+                onClick={handleExtractSkills}
+                type="button"
+              >
+                {extracting ? 'Extracting skills…' : 'Extract Skills with AI'}
+              </button>
+              {extractionError && <p className="form-error" role="alert">{extractionError}</p>}
             </div>
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}

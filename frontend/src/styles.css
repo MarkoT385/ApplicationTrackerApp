@@ -219,6 +219,9 @@ form input:focus { border-color: #4a8069; box-shadow: 0 0 0 3px #4a80691c; }
 .field-group textarea::placeholder { color: #a3ada7; }
 .field-full-width { grid-column: 1 / -1; }
 .field-help { margin: 7px 0 0; color: #839087; font-size: 11px; }
+.ai-extraction { padding-top: 4px; }
+.extract-skills-button { align-self: flex-start; margin-top: 10px; }
+.extract-skills-button:disabled { cursor: wait; opacity: 0.65; }
 .application-form-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .application-form-actions .primary-button { height: 43px; margin: 0; }
 .application-form-actions .secondary-button { padding: 0 15px !important; }

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { createAiSkillExtractor } from '../src/ai.js';
 
 const JWT_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const users = [];
@@ -377,6 +378,61 @@ test('application skills update the most requested skill counts', async () => {
     { skillName: 'Python', count: 2 },
     { skillName: 'React', count: 1 },
   ]);
+});
+
+test('AI skill extraction validates text and returns a clean skill list', async () => {
+  const aiApp = createApp({
+    pool,
+    jwtSecret: JWT_SECRET,
+    extractSkills: async () => ['React', 'SQL', 'Python'],
+  });
+  const agent = request.agent(aiApp);
+  await agent.post('/api/auth/signup')
+    .send({ username: 'ai_user', email: 'ai@example.com', password: 'a-strong-password' })
+    .expect(201);
+
+  await agent.post('/api/ai/extract-skills').send({ jobDescription: '   ' }).expect(400);
+  const extracted = await agent.post('/api/ai/extract-skills')
+    .send({ jobDescription: 'Build React applications with SQL and Python.' })
+    .expect(200);
+  assert.deepEqual(extracted.body.skills, ['React', 'SQL', 'Python']);
+});
+
+test('AI skill extraction returns a friendly error when the service fails', async () => {
+  const aiApp = createApp({
+    pool,
+    jwtSecret: JWT_SECRET,
+    extractSkills: async () => {
+      throw new Error('upstream failure');
+    },
+  });
+  const agent = request.agent(aiApp);
+  await agent.post('/api/auth/signup')
+    .send({ username: 'ai_error_user', email: 'ai-error@example.com', password: 'a-strong-password' })
+    .expect(201);
+
+  const response = await agent.post('/api/ai/extract-skills')
+    .send({ jobDescription: 'A job description.' })
+    .expect(502);
+  assert.equal(response.body.error, 'We couldn’t extract skills right now. Please try again.');
+});
+
+test('AI extractor normalizes the OpenAI response', async () => {
+  const extractSkills = createAiSkillExtractor({
+    apiKey: 'test-key',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({ skills: [' React ', 'SQL', 'react', '', 'A'.repeat(51)] }),
+          },
+        }],
+      }),
+    }),
+  });
+
+  assert.deepEqual(await extractSkills('A job description.'), ['React', 'SQL']);
 });
 
 test('summary counts applications by stage and lists only the next seven days in date order', async () => {

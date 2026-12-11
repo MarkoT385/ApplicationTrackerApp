@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { initializeDatabase, pool } from './db.js';
+import { createAiSkillExtractor } from './ai.js';
 
 const port = Number(process.env.PORT ?? 3001);
 const jwtSecret = process.env.JWT_SECRET;
@@ -14,6 +15,9 @@ const app = createApp({
   jwtSecret,
   cookieSecure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true',
   staticDir: process.env.STATIC_DIR,
+  extractSkills: process.env.OPENAI_API_KEY
+    ? createAiSkillExtractor({ apiKey: process.env.OPENAI_API_KEY })
+    : undefined,
 });
 
 app.listen(port, () => {
