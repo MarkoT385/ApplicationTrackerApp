@@ -21,13 +21,13 @@ steps:
       - --region=${_REGION}
       - --allow-unauthenticated
       - --port=3001
-      - --add-cloudsql-instances=${_INSTANCE_CONNECTION_NAME}
-      - --set-env-vars=DB_NAME=application_tracker,DB_USER=tracker,DB_SOCKET_PATH=/cloudsql/${_INSTANCE_CONNECTION_NAME},COOKIE_SECURE=true
+      - --add-cloudsql-instances=$PROJECT_ID:${_REGION}:${_INSTANCE_NAME}
+      - --set-env-vars=DB_NAME=application_tracker,DB_USER=tracker,DB_SOCKET_PATH=/cloudsql/$PROJECT_ID:${_REGION}:${_INSTANCE_NAME},COOKIE_SECURE=true
       - --set-secrets=DB_PASSWORD=db-password:latest,JWT_SECRET=jwt-secret:latest
 
 substitutions:
   _REGION: us-central1
-  _INSTANCE_CONNECTION_NAME: applicationtrackerapp:us-central1:career-tracker-mysql
+  _INSTANCE_NAME: career-tracker-mysql
 
 options:
   logging: CLOUD_LOGGING_ONLY

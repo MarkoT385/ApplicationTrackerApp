@@ -114,7 +114,16 @@ Deploy the backend first, replacing the project, region, and instance placeholde
 
 ```bash
 gcloud builds submit --config=cloudbuild-backend.yaml \
-  --substitutions=_REGION=us-central1,_INSTANCE_CONNECTION_NAME=PROJECT_ID:us-central1:INSTANCE_NAME .
+  --substitutions=_REGION=us-central1,_INSTANCE_NAME=INSTANCE_NAME .
+```
+
+The AI features are optional. If you do not create `openai-api-key`, the app runs normally and AI requests return a friendly “not configured” response. To opt in later, create the Secret Manager secret and attach it to the backend service:
+
+```bash
+gcloud secrets create openai-api-key --data-file=-
+gcloud run services update app-backend \
+  --region=us-central1 \
+  --update-secrets=OPENAI_API_KEY=openai-api-key:latest
 ```
 
 Then use the deployed backend's `run.app` URL for the frontend:
