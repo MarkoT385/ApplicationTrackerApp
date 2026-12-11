@@ -77,4 +77,15 @@ export async function initializeDatabase() {
       CONSTRAINT applications_stage_fk FOREIGN KEY (stage_id) REFERENCES stages(id) ON DELETE SET NULL
     ) ENGINE=InnoDB
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS application_skills (
+      application_id BIGINT UNSIGNED NOT NULL,
+      skill_name VARCHAR(50) NOT NULL,
+      UNIQUE KEY application_skill_unique (application_id, skill_name),
+      INDEX application_skills_name (skill_name),
+      CONSTRAINT application_skills_application_fk
+        FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
 }
