@@ -69,6 +69,7 @@ export async function initializeDatabase() {
       job_link VARCHAR(2048) NULL,
       deadline DATE NULL,
       notes TEXT NULL,
+      job_description TEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX applications_user_updated (user_id, updated_at),
@@ -77,6 +78,17 @@ export async function initializeDatabase() {
       CONSTRAINT applications_stage_fk FOREIGN KEY (stage_id) REFERENCES stages(id) ON DELETE SET NULL
     ) ENGINE=InnoDB
   `);
+
+  const [[jobDescriptionColumn]] = await pool.query(`
+    SELECT COUNT(*) AS count
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'applications'
+      AND COLUMN_NAME = 'job_description'
+  `);
+  if (Number(jobDescriptionColumn.count) === 0) {
+    await pool.query('ALTER TABLE applications ADD COLUMN job_description TEXT NULL');
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS application_skills (

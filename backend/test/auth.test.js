@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { createAiSkillExtractor } from '../src/ai.js';
+import { createAiInterviewQuestionGenerator, createAiSkillExtractor } from '../src/ai.js';
 
 const JWT_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const users = [];
@@ -78,10 +78,10 @@ const pool = {
       return [{ affectedRows: index >= 0 ? 1 : 0 }];
     }
     if (query.startsWith('INSERT INTO applications')) {
-      const [user_id, stage_id, company_name, role_title, job_link, deadline, notes] = values;
+      const [user_id, stage_id, company_name, role_title, job_link, deadline, notes, job_description] = values;
       const application = {
         id: nextApplicationId++, user_id: Number(user_id), stage_id: stage_id == null ? null : Number(stage_id),
-        company_name, role_title, job_link, deadline, notes,
+        company_name, role_title, job_link, deadline, notes, job_description,
       };
       applications.push(application);
       return [{ insertId: application.id }];
@@ -114,6 +114,7 @@ const pool = {
         jobLink: application.job_link,
         deadline: application.deadline,
         notes: application.notes,
+        jobDescription: application.job_description,
         stageId: application.stage_id,
         stageName: stages.find((stage) => stage.id === application.stage_id && stage.user_id === application.user_id)?.name ?? null,
         skills: applicationSkills
@@ -170,6 +171,7 @@ const pool = {
           jobLink: application.job_link,
           deadline: application.deadline,
           notes: application.notes,
+          jobDescription: application.job_description,
           stageId: application.stage_id,
           stageName: stages.find((stage) => stage.id === application.stage_id && stage.user_id === application.user_id)?.name ?? null,
           skills: applicationSkills
@@ -184,7 +186,7 @@ const pool = {
       if (!application) return [{ affectedRows: 0 }];
       if (query.includes('company_name = ?')) {
         [application.stage_id, application.company_name, application.role_title,
-          application.job_link, application.deadline, application.notes] = values;
+          application.job_link, application.deadline, application.notes, application.job_description] = values;
       } else {
         application.stage_id = values[0] == null ? null : Number(values[0]);
       }
@@ -316,11 +318,13 @@ test('users can create, view, edit, move, and delete applications', async () => 
     jobLink: 'https://example.com/jobs/1',
     deadline: '2026-12-01',
     notes: 'Follow up next week',
+    jobDescription: 'Build React applications with SQL.',
     skills: ['React', 'SQL'],
   }).expect(201);
   const applicationId = created.body.application.id;
   assert.equal(created.body.application.companyName, 'Northstar');
   assert.equal(created.body.application.stageName, 'Saved');
+  assert.equal(created.body.application.jobDescription, 'Build React applications with SQL.');
   assert.deepEqual(created.body.application.skills, ['React', 'SQL']);
 
   await agent.patch(`/api/applications/${applicationId}/stage`)
@@ -329,10 +333,12 @@ test('users can create, view, edit, move, and delete applications', async () => 
     .then(({ body }) => assert.equal(body.application.stageName, 'Applied'));
   const edited = await agent.patch(`/api/applications/${applicationId}`).send({
     companyName: 'Northstar Labs', roleTitle: 'Senior Engineer', stageId: userStages[1].id,
-    jobLink: '', deadline: '', notes: 'Interview scheduled', skills: ['Python'],
+    jobLink: '', deadline: '', notes: 'Interview scheduled',
+    jobDescription: 'Build Python services.', skills: ['Python'],
   }).expect(200);
   assert.equal(edited.body.application.companyName, 'Northstar Labs');
   assert.equal(edited.body.application.notes, 'Interview scheduled');
+  assert.equal(edited.body.application.jobDescription, 'Build Python services.');
   assert.deepEqual(edited.body.application.skills, ['Python']);
   await agent.get('/api/applications').expect(200).then(({ body }) => assert.equal(body.applications.length, 1));
   await request(app).get(`/api/applications/${applicationId}`).expect(401);
@@ -433,6 +439,81 @@ test('AI extractor normalizes the OpenAI response', async () => {
   });
 
   assert.deepEqual(await extractSkills('A job description.'), ['React', 'SQL']);
+});
+
+test('AI interview tips validate input and return 3–5 questions', async () => {
+  const aiApp = createApp({
+    pool,
+    jwtSecret: JWT_SECRET,
+    generateInterviewQuestions: async () => [
+      'Describe a challenging React project.',
+      'How do you optimize SQL queries?',
+      'Tell me about a production incident.',
+    ],
+  });
+
+  test('AI interview tips return a friendly error when generation fails', async () => {
+    const aiApp = createApp({
+      pool,
+      jwtSecret: JWT_SECRET,
+      generateInterviewQuestions: async () => {
+        throw new Error('upstream failure');
+      },
+    });
+    const agent = request.agent(aiApp);
+    await agent.post('/api/auth/signup')
+      .send({ username: 'tips_error_user', email: 'tips-error@example.com', password: 'a-strong-password' })
+      .expect(201);
+
+    const response = await agent.post('/api/ai/interview-tips')
+      .send({ roleTitle: 'Software Engineer' })
+      .expect(502);
+    assert.equal(response.body.error, 'We couldn’t generate interview tips right now. Please try again.');
+  });
+  const agent = request.agent(aiApp);
+  await agent.post('/api/auth/signup')
+    .send({ username: 'tips_user', email: 'tips@example.com', password: 'a-strong-password' })
+    .expect(201);
+
+  await agent.post('/api/ai/interview-tips').send({ roleTitle: '   ' }).expect(400);
+  const tips = await agent.post('/api/ai/interview-tips').send({
+    roleTitle: 'Senior Software Engineer',
+    skills: ['React', 'SQL'],
+    jobDescription: 'Build scalable applications.',
+  }).expect(200);
+  assert.equal(tips.body.questions.length, 3);
+});
+
+test('AI interview question generator normalizes the OpenAI response', async () => {
+  const generateInterviewQuestions = createAiInterviewQuestionGenerator({
+    apiKey: 'test-key',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [
+                '  How do you approach architecture?  ',
+                '',
+                'Explain a difficult bug.',
+                'How do you handle a production incident?',
+              ],
+            }),
+          },
+        }],
+      }),
+    }),
+  });
+
+  assert.deepEqual(
+    await generateInterviewQuestions({
+      roleTitle: 'Software Engineer',
+      skills: ['React'],
+      jobDescription: 'Build web apps.',
+    }),
+    ['How do you approach architecture?', 'Explain a difficult bug.', 'How do you handle a production incident?'],
+  );
 });
 
 test('summary counts applications by stage and lists only the next seven days in date order', async () => {

@@ -5,7 +5,7 @@ import { createApplicationsRouter } from './applications.js';
 import { createStagesRouter } from './stages.js';
 import { createAiRouter } from './ai.js';
 
-export function createApp({ pool, jwtSecret, cookieSecure = false, staticDir, extractSkills }) {
+export function createApp({ pool, jwtSecret, cookieSecure = false, staticDir, extractSkills, generateInterviewQuestions }) {
   const app = express();
 
   app.use(express.json({ limit: '100kb' }));
@@ -15,7 +15,7 @@ export function createApp({ pool, jwtSecret, cookieSecure = false, staticDir, ex
 
   app.use('/api/applications', requireAuth(jwtSecret), createApplicationsRouter({ pool }));
   app.use('/api/stages', requireAuth(jwtSecret), createStagesRouter({ pool }));
-  app.use('/api/ai', requireAuth(jwtSecret), createAiRouter({ extractSkills }));
+  app.use('/api/ai', requireAuth(jwtSecret), createAiRouter({ extractSkills, generateInterviewQuestions }));
 
   if (staticDir) {
     app.use(express.static(staticDir));
