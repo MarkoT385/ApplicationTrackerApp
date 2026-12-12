@@ -292,11 +292,25 @@ form input:focus { border-color: var(--ocean-bright); box-shadow: 0 0 0 3px #48C
 @media (prefers-reduced-motion: reduce) {
   .welcome-card,
   .summary-card,
+  .workspace-intro,
+  .workspace-metric,
+  .workspace-panel,
+  .dashboard-greeting,
+  .dashboard-metric,
+  .dashboard-panel,
+  .application-toolbar,
+  .application-table-wrap,
   .stage-manager,
   .application-filters,
   .application-card,
   .skills-section,
   .application-form-dialog,
+  .application-details-dialog,
+  .application-mobile-card,
+  .kanban-card,
+  .kanban-column,
+  .interview-tips-result,
+  .deadline-card,
   .primary-button,
   .secondary-button,
   .text-button,
@@ -307,11 +321,25 @@ form input:focus { border-color: var(--ocean-bright); box-shadow: 0 0 0 3px #48C
 
   .welcome-card:hover,
   .summary-card:hover,
+  .workspace-intro:hover,
+  .workspace-metric:hover,
+  .workspace-panel:hover,
+  .dashboard-greeting:hover,
+  .dashboard-metric:hover,
+  .dashboard-panel:hover,
+  .application-toolbar:hover,
+  .application-table-wrap:hover,
   .stage-manager:hover,
   .application-filters:hover,
   .application-card:hover,
   .skills-section:hover,
   .application-form-dialog:hover,
+  .application-details-dialog:hover,
+  .application-mobile-card:hover,
+  .kanban-card:hover,
+  .kanban-column:hover,
+  .interview-tips-result:hover,
+  .deadline-card:hover,
   .primary-button:hover:not(:disabled),
   .secondary-button:hover:not(:disabled),
   .text-button:hover:not(:disabled),
@@ -368,8 +396,8 @@ form input:focus { border-color: var(--ocean-bright); box-shadow: 0 0 0 3px #48C
   --success: #116E4B;
   --warning: #946510;
   --negative: #AD2F37;
-  --page-background: #FFFFFF;
-  --card-background: #DCEEF8;
+  --page-background: #F7FAFF;
+  --card-background: #FFFFFF;
   --surface: var(--card-background);
   --surface-muted: #F8FBFC;
   --border: #dcebf2;
@@ -1144,7 +1172,7 @@ button, input, select, textarea { font-family: inherit; }
   box-shadow: 0 28px 90px #03045E55;
 }
 
-/* Page surfaces are softly white; content cards use a restrained blue tint. */
+/* Page surfaces use a very light blue; content cards are white. */
 .welcome-card,
 .summary-card,
 .workspace-intro,
@@ -1164,8 +1192,63 @@ button, input, select, textarea { font-family: inherit; }
 .stage-manager,
 .application-card,
 .application-filters,
-.interview-tips-result {
+.interview-tips-result,
+.deadline-card {
   background: var(--card-background);
+  border-color: var(--card-background);
+  box-shadow: var(--shadow-sm);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.welcome-card:hover,
+.summary-card:hover,
+.workspace-intro:hover,
+.workspace-metric:hover,
+.workspace-panel:hover,
+.dashboard-greeting:hover,
+.dashboard-metric:hover,
+.dashboard-panel:hover,
+.application-toolbar:hover,
+.application-table-wrap:hover,
+.application-mobile-card:hover,
+.kanban-column:hover,
+.kanban-card:hover,
+.application-details-dialog:hover,
+.application-form-dialog:hover,
+.skills-section:hover,
+.stage-manager:hover,
+.application-card:hover,
+.application-filters:hover,
+.interview-tips-result:hover,
+.deadline-card:hover {
+  border-color: var(--card-background);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-card:hover,
+  .summary-card:hover,
+  .workspace-intro:hover,
+  .workspace-metric:hover,
+  .workspace-panel:hover,
+  .dashboard-greeting:hover,
+  .dashboard-metric:hover,
+  .dashboard-panel:hover,
+  .application-toolbar:hover,
+  .application-table-wrap:hover,
+  .application-mobile-card:hover,
+  .kanban-column:hover,
+  .kanban-card:hover,
+  .application-details-dialog:hover,
+  .application-form-dialog:hover,
+  .skills-section:hover,
+  .stage-manager:hover,
+  .application-card:hover,
+  .application-filters:hover,
+  .interview-tips-result:hover,
+  .deadline-card:hover {
+    transform: translateY(-3px);
+  }
 }
 
 .summary-total {
@@ -1361,10 +1444,18 @@ button, input, select, textarea { font-family: inherit; }
   border-radius: 999px;
 }
 
-.application-table tbody tr:hover,
+.application-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+.application-mobile-card,
+.kanban-card {
+  transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
 .application-mobile-card:hover,
 .kanban-card:hover {
-  background: var(--surface-muted);
+  background: #FFFFFF;
 }
 
 .app-page .form-error,
