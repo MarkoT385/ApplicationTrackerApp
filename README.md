@@ -1,150 +1,138 @@
-Application Tracker App
+# Application Tracker App
 
-A clean, full-stack web application designed to help job seekers organize, track, and manage every step of their job search in one private workspace.
+A full-stack job application tracking web application designed to help job seekers organize opportunities, track application stages, monitor upcoming deadlines, and manage their career pipeline in one clean, centralized workspace.
 
-Live Demo: Application Tracker on Google Cloud
+**Live Demo:** [https://career-tracker-27462043200.us-central1.run.app](https://career-tracker-27462043200.us-central1.run.app)
 
-Note on AI Features: Any AI-powered features built into the application are currently inactive because an OpenAI API key is not configured. All core tracking, pipeline management, and dashboard features work as expected.
+> **Note:** In-app AI features are currently inactive because an OpenAI API key is not configured in the deployment environment. All core tracking, pipeline management, deadline monitoring, and database persistence features work out of the box.
 
-Table of Contents
+---
 
-Features
+## Features
 
-Tech Stack
+- **User Authentication:** Create an account and sign in securely using either a username or an email address.
+- **Full Application Management:** Add, edit, move across stages, and delete job applications with ease.
+- **Rich Opportunity Details:** Save direct job posting links, application deadlines, and personal notes for every opportunity.
+- **Pipeline Overview & Deadline Alerts:** View real-time application counts broken down by stage and track deadlines due within the next 7 days.
+- **Customizable Pipeline Stages:** Add, rename, and delete personal pipeline stages (e.g., *Saved*, *Applied*, *Interview*, *Offer*, *Rejected*) to match your individual job search workflow.
+- **Persistent Storage:** All user accounts, custom stages, and job application records are stored reliably in a relational MySQL database.
 
-Prerequisites
+---
 
-Local Development Setup
+## Tech Stack
 
-Environment Variables
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React, Vite, JavaScript/TypeScript, CSS |
+| **Backend** | Node.js, Express.js |
+| **Database** | MySQL |
+| **Local Environment** | Docker, Docker Compose |
+| **Cloud Hosting** | Google Cloud Run |
 
-Project Structure
+---
 
-Deployment
+## Getting Started (Local Development)
 
-How AI Assisted in Development
+### Prerequisites
 
-Future Improvements
+- [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/) installed on your machine
+- *(Optional, if running without Docker)* [Node.js](https://nodejs.org/) (v18+) and a local [MySQL](https://dev.mysql.com/downloads/) server
 
-License
+---
 
-Features
+### Option 1: Run with Docker Compose (Recommended)
 
-User Authentication: Create a personal account and sign in securely using either your username or email address.
+Docker Compose spins up the React frontend, Express API, and MySQL database automatically.
 
-Full Application Management: Add, edit, move across stages, and delete job applications effortlessly.
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/MarkoT385/ApplicationTrackerApp.git](https://github.com/MarkoT385/ApplicationTrackerApp.git)
+   cd ApplicationTrackerApp
+   ```
 
-Detailed Opportunity Tracking: Save direct job posting links, application/interview deadlines, and custom notes for every role.
+2. **Configure environment variables:**
+   Create a `.env` file in the root directory (and/or inside `server/` depending on your compose setup) using the template in the [Environment Variables](#environment-variables) section below.
 
- Dashboard: View real-time application counts broken down by pipeline stage and monitor deadlines due within the next 7 days.
+3. **Build and start the containers:**
+   ```bash
+   docker compose up --build
+   ```
 
-Customizable Pipeline Stages: Tailor your workflow by adding, renaming, or deleting personal pipeline stages (e.g., Saved, Applied, Interview, Offer, Rejected).
+4. **Access the application:**
+   - **Frontend:** `http://localhost:5173`
+   - **Backend API:** `http://localhost:5000` (or the port configured in your `docker-compose.yml`)
 
-Persistent Storage: All user accounts, custom stages, and application records are reliably stored in a persistent MySQL database.
+5. **Stop the containers when finished:**
+   ```bash
+   docker compose down
+   ```
 
-Tech Stack
+---
 
-Frontend: React, Vite, CSS / Tailwind CSS
+### Option 2: Run Manually Without Docker
 
-Backend: Node.js, Express.js (REST API)
+1. **Start your local MySQL server** and create a database (e.g., `career_tracker`).
 
-Database: MySQL
+2. **Set up and run the backend:**
+   ```bash
+   cd server
+   npm install
+   npm run dev
+   ```
 
-Local Environment & Containerization: Docker & Docker Compose
+3. **Set up and run the frontend (in a new terminal):**
+   ```bash
+   cd client
+   npm install
+   npm run dev
+   ```
 
-Cloud Hosting: Google Cloud (Cloud Run)
+4. Open `http://localhost:5173` in your browser.
 
-Prerequisites
+---
 
-Before running the project locally, make sure you have the following installed on your machine:
+## Environment Variables
 
-Docker & Docker Compose (Recommended)
+Create a `.env` file with the following configuration values before running the app:
 
-Node.js (v18+ if running services outside of Docker)
-
-Git
-
-Local Development Setup
-
-Option 1: Using Docker Compose (Recommended)
-
-Running the app with Docker Compose automatically spins up the React frontend, Express API, and MySQL database together.
-
-Clone the repository:
-
-git clone https://github.com/your-username/application-tracker-app.git
-cd application-tracker-app
-
-
-Configure environment variables:
-Copy the example environment file and update any values if needed:
-
-cp .env.example .env
-
-
-Build and start the containers:
-
-docker compose up --build
-
-
-Access the application:
-
-Frontend: http://localhost:5173
-
-Backend API: http://localhost:5000 (or your configured API port)
-
-To stop the containers, press Ctrl + C or run:
-
-docker compose down
-
-
-Option 2: Running Manually Without Docker
-
-Start your local MySQL server and create a database (e.g., career_tracker).
-
-Start the Backend API:
-
-cd server
-npm install
-npm run dev
-
-
-Start the Frontend:
-
-cd client
-npm install
-npm run dev
-
-
-Environment Variables
-
-Create a .env file in the root directory (and/or inside server/ and client/ depending on your setup) with the following variables:
-
-# Database Configuration
-MYSQL_HOST=db
-MYSQL_PORT=3306
-MYSQL_DATABASE=career_tracker
-MYSQL_USER=app_user
-MYSQL_PASSWORD=your_secure_password
-MYSQL_ROOT_PASSWORD=your_root_password
-
-# Backend Configuration
+```env
+# Server Configuration
 PORT=5000
-JWT_SECRET=your_jwt_secret_key
+JWT_SECRET=your_super_secret_jwt_key
+
+# MySQL Database Configuration
+DB_HOST=db
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=career_tracker
 
 # Frontend Configuration
 VITE_API_URL=http://localhost:5000
 
+# Optional: AI Features (Currently Inactive)
+OPENAI_API_KEY=
+```
 
+---
 
-Deployment
+## Deployment
 
-This application is containerized and deployed on Google Cloud (using Google Cloud Run for scalable serverless hosting and a managed database connection).
+This application is containerized and deployed on **Google Cloud Run** (`us-central1`), enabling automatic scaling and HTTPS access out of the box.
 
-Live URL: https://career-tracker-27462043200.us-central1.run.app
+- **Production URL:** [https://career-tracker-27462043200.us-central1.run.app](https://career-tracker-27462043200.us-central1.run.app)
 
-How AI Assisted in Development
+---
 
-Planning & UI/UX Direction (ChatGPT & Gemini): Used for initial system architecture planning, database schema brainstorming, feature ideas, color palette exploration 
+## How AI Assisted in Building This Project
 
-Implementation & Debugging (GitHub Copilot): Used inside the IDE to assist with writing code, refactoring components, implementing styling updates, and debugging API/database integration issues.
+AI tools were integrated throughout the software development lifecycle to accelerate planning, implementation, and troubleshooting:
+
+- **Architecture & Sprint Planning (ChatGPT & Gemini):** Used to brainstorm core user stories, structure database schemas, organize development milestones, and plan UI/UX improvements.
+- **Code Generation & Debugging (GitHub Copilot):** Used directly inside VS Code to scaffold React components, write Express API routes, refine SQL queries, and debug Docker and full-stack integration issues.
+
+---
+
+## Future Improvements
+
+- **Enable AI Assistant Features:** Connect an active `OPENAI_API_KEY` to unlock AI-powered resume tailoring, skill extraction, and job description analysis.
